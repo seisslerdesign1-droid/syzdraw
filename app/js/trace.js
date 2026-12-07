@@ -520,12 +520,22 @@
     const autoT = autoType();
     const ptype = h('select', {}, Object.keys(PRE).map(k => h('option', { value: k, selected: k === autoT }, k)));
     const sli = (min, max, val) => h('input', { type: 'range', min, max, value: val });
+    /* Zahlenfeld neben dem Regler: Wert direkt eintippen; textContent-Zuweisungen (Regler -> Feld) werden auf value umgeleitet */
+    const numBox = (slider, val, unit) => {
+      const n = h('input', { type: 'number', min: slider.min, max: slider.max, step: 1, value: val, style: 'width:64px;min-width:64px;max-width:64px;flex:none;padding:2px 4px;font-size:12px' });
+      Object.defineProperty(n, 'textContent', { set(v) { n.value = String(v).replace(/[^\d.-]/g, ''); }, get() { return n.value; } });
+      n.unit = unit || '';
+      n.addEventListener('input', () => { if (n.value === '') return; let v = Math.round(+n.value); if (isNaN(v)) return; v = Math.max(+slider.min, Math.min(+slider.max, v)); slider.value = v; sched(); });
+      n.addEventListener('change', () => { n.value = slider.value; });
+      n.addEventListener('keydown', e => e.stopPropagation());
+      return n;
+    };
     const P0 = PRE[autoT];
-    const detail = sli(0, 100, P0[0]), dV = h('span', { class: 'pu' }, '' + P0[0]);
-    const smooth = sli(0, 100, P0[1]), _t1 = (smooth.title = 'Kurvenglättung: wie stark die fertige Kurve vereinfacht wird (weniger Knoten, weichere Linien)'), smV = h('span', { class: 'pu' }, '' + P0[1]);
-    const edge = sli(0, 100, 0), _t2 = (edge.title = 'Kantenglättung: macht die Pixelkanten im Bild weich, bevor nachgezeichnet wird (hilft gegen kleine Zacken)'), edV = h('span', { class: 'pu' }, '0');
-    const colors = sli(2, 250, P0[2]), colV = h('span', { class: 'pu' }, '' + P0[2]);
-    const corner = sli(20, 180, 100), coV = h('span', { class: 'pu' }, '100°');
+    const detail = sli(0, 100, P0[0]), dV = numBox(detail, P0[0]);
+    const smooth = sli(0, 100, P0[1]), _t1 = (smooth.title = 'Kurvenglättung: wie stark die fertige Kurve vereinfacht wird (weniger Knoten, weichere Linien)'), smV = numBox(smooth, P0[1]);
+    const edge = sli(0, 100, 0), _t2 = (edge.title = 'Kantenglättung: macht die Pixelkanten im Bild weich, bevor nachgezeichnet wird (hilft gegen kleine Zacken)'), edV = numBox(edge, 0);
+    const colors = sli(2, 250, P0[2]), colV = numBox(colors, P0[2]);
+    const corner = sli(20, 180, 100), coV = numBox(corner, 100, '°');
     const dropBg = h('input', { type: 'checkbox' }), overlap = h('input', { type: 'checkbox', checked: true }), del = h('input', { type: 'checkbox', checked: true });
     const fullPrev = h('input', { type: 'checkbox', checked: autoT !== 'Bild hoher Qualität' && autoT !== 'Detailliertes Logo' });
     const info = h('div', { class: 'pu', style: 'margin-top:6px;min-height:18px' }, 'Bildtyp automatisch erkannt: ' + autoT + ' (' + autoType.info + ')' + '  |  Zoom: Mausrad, verschieben: ziehen, zurücksetzen: Doppelklick');
@@ -554,6 +564,7 @@
       pn.addEventListener('dblclick', () => { view.s = 1; view.x = 0; view.y = 0; applyView(); });
     });
     const sl = (el, v) => h('span', { style: 'display:flex;align-items:center;gap:8px;flex:1' }, el, v);
+    void 0;
     const bindV = (el, v, fmt) => el.addEventListener('input', () => { v.textContent = fmt ? fmt(el.value) : el.value; sched(); });
     let timer = null, prevData = null;
     /* Reglerwerte (Corel-Skala 0–100) -> Parameter des Vektorisierers */
@@ -591,13 +602,13 @@
     const applyPre = () => { const p = PRE[ptype.value]; setSl(detail, dV, p[0]); setSl(smooth, smV, p[1]); setSl(colors, colV, p[2]); sched(); };
     ptype.addEventListener('change', applyPre);
     mode.addEventListener('change', () => { colors.disabled = mode.value === 'bw'; sched(); });
-    bindV(detail, dV); bindV(smooth, smV); bindV(edge, edV); bindV(colors, colV); bindV(corner, coV, v => v + '°');
+    bindV(detail, dV); bindV(smooth, smV); bindV(edge, edV); bindV(colors, colV); bindV(corner, coV);
     [dropBg, overlap, fullPrev].forEach(e => e.addEventListener('change', sched));
     const body = h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
       h('div', { style: 'display:flex;gap:10px' }, h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Original'), orig), h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Vektor-Ergebnis (Vorschau)'), res)),
       info,
       SD.row('Bildtyp', ptype), SD.row('Farbmodus', mode), SD.row('Detail', sl(detail, dV)), SD.row('Kurvenglättung', sl(smooth, smV)), SD.row('Kantenglättung', sl(edge, edV)),
-      SD.row('Farbanzahl', sl(colors, colV)), SD.row('Ecken ab', sl(corner, coV)),
+      SD.row('Farbanzahl', sl(colors, colV)), SD.row('Ecken ab (°)', sl(corner, coV)),
       SD.row('Vorschau in voller Auflösung (zum genauen Prüfen, langsamer)', fullPrev), SD.row('Hintergrundfarbe entfernen', dropBg), SD.row('Flächen überlappen (keine Lücken)', overlap), SD.row('Originalbild löschen', del));
     const dlg = SD.dialog({
       title: 'Bitmap vektorisieren', width: 900, body,
