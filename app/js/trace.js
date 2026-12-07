@@ -372,6 +372,7 @@
     }
     { const mp = opts.modePasses != null ? opts.modePasses : (nP > 24 ? 1 : 0); if (mp > 0 && mode !== 'bw') modeFilter(L, W, H, mp, pal, 28); }
     removeSpeckles(L, W, H, opts.speckle | 0, true, mode === 'color' ? pal : null, nP > 24 ? 45 : 0); removeSpeckles(L, W, H, opts.speckle | 0, true, mode === 'color' ? pal : null, nP > 24 ? 45 : 0);
+    if (opts.labelOnly) return { L, pal, W, H, labels: true };
     const area = new Float64Array(256); for (let i = 0; i < N; i++) area[L[i]]++;
     const order = []; for (let k = 0; k < nP; k++) if (area[k] > 0) order.push(k);
     order.sort((a, b) => area[b] - area[a]);
@@ -483,6 +484,13 @@
   /* Pixel vorbereiten (Graustufen / Kantenglättung) und mit VTracer in das gemeinsame Ergebnisformat bringen */
   Tr.vtResult = async function (px, W, H, o) {
     let d = new Uint8ClampedArray(px);
+    if (o.flat) {
+      /* wenige Farben: erst sauber in Flächen einteilen (Kantenmischfarben, Rauschen, JPEG-Artefakte weg), dann mit VTracer nachzeichnen */
+      const lab = Tr.process(d, W, H, Object.assign({ labelOnly: true }, o.flat)), N = W * H, f = new Uint8ClampedArray(N * 4);
+      for (let i = 0; i < N; i++) { const l = lab.L[i]; if (l === 255) continue; const c = lab.pal[l]; f[i * 4] = Math.round(c[0]); f[i * 4 + 1] = Math.round(c[1]); f[i * 4 + 2] = Math.round(c[2]); f[i * 4 + 3] = 255; }
+      const svg = await Tr.vtrace(f, W, H, o.vt);
+      return svgToResult(svg, W, H, o.dropBg);
+    }
     if (o.mode === 'gray' || o.mode === 'bw') for (let i = 0; i < d.length; i += 4) { const l = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]); d[i] = d[i + 1] = d[i + 2] = l; }
     if (o.blur > 0) d = blur3(d, W, H, o.blur | 0);
     const svg = await Tr.vtrace(d, W, H, o.vt);
@@ -491,22 +499,32 @@
 
   /* ---------- Dialog ---------- */
   const loadImg = url => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = url; });
-  const getPx = (im, maxSide) => { const k = Math.min(1, maxSide / Math.max(im.naturalWidth, im.naturalHeight)), W = Math.max(1, Math.round(im.naturalWidth * k)), H = Math.max(1, Math.round(im.naturalHeight * k)); const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0, W, H); return { px: c.getImageData(0, 0, W, H).data, W, H }; };
+  const getPx = (im, maxSide, up) => { const k = (up ? Math.min(4, maxSide / Math.max(im.naturalWidth, im.naturalHeight)) : Math.min(1, maxSide / Math.max(im.naturalWidth, im.naturalHeight))), W = Math.max(1, Math.round(im.naturalWidth * k)), H = Math.max(1, Math.round(im.naturalHeight * k)); const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d', { willReadFrequently: true }); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, W, H); return { px: c.getImageData(0, 0, W, H).data, W, H }; };
   Tr.dialog = async function () {
     const o = SD.selObjs().find(x => x.type === 'image'); if (!o) { SD.toast('Bitte zuerst ein Bitmap auswählen.'); return; }
     const url = SD.doc().assets[o.asset], im = await loadImg(url); if (!im) { SD.toast('Bild konnte nicht gelesen werden.'); return; }
     const mode = h('select', {}, [['color', 'Farbe'], ['gray', 'Graustufen'], ['bw', 'Schwarzweiß (Strichgrafik)']].map(a => h('option', { value: a[0] }, a[1])));
     /* Bildtypen wie in CorelDRAW PowerTRACE: Detail / Glättung / Farbanzahl */
     const PRE = { 'Strichgrafik': [80, 25, 32], 'Logo': [60, 25, 28], 'Detailliertes Logo': [70, 25, 130], 'Clipart': [80, 25, 30], 'Bild niedriger Qualität': [58, 25, 46], 'Bild hoher Qualität': [77, 25, 201] };
-    const ptype = h('select', {}, Object.keys(PRE).map(k => h('option', { value: k, selected: k === 'Clipart' }, k)));
+    /* Bildtyp automatisch vorschlagen: wenige Hauptfarben -> Logo/Clipart, viele Farbtöne -> Foto */
+    const autoType = () => {
+      const k = Math.min(1, 220 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * k)), hh = Math.max(1, Math.round(im.naturalHeight * k)), cv = document.createElement('canvas'); cv.width = w; cv.height = hh;
+      const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, hh); const d = cx.getImageData(0, 0, w, hh).data, bins = {}; let n = 0;
+      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; const key = ((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4); bins[key] = (bins[key] || 0) + 1; n++; }
+      const nC = Object.values(bins).filter(v => v >= n * 0.003).length;
+      return nC <= 6 ? 'Logo' : nC <= 14 ? 'Clipart' : nC <= 40 ? 'Bild niedriger Qualität' : 'Bild hoher Qualität';
+    };
+    const autoT = autoType();
+    const ptype = h('select', {}, Object.keys(PRE).map(k => h('option', { value: k, selected: k === autoT }, k)));
     const sli = (min, max, val) => h('input', { type: 'range', min, max, value: val });
-    const detail = sli(0, 100, 85), dV = h('span', { class: 'pu' }, '85');
-    const smooth = sli(0, 100, 25), smV = h('span', { class: 'pu' }, '25');
+    const P0 = PRE[autoT];
+    const detail = sli(0, 100, P0[0]), dV = h('span', { class: 'pu' }, '' + P0[0]);
+    const smooth = sli(0, 100, P0[1]), smV = h('span', { class: 'pu' }, '' + P0[1]);
     const edge = sli(0, 100, 0), edV = h('span', { class: 'pu' }, '0');
-    const colors = sli(2, 250, 30), colV = h('span', { class: 'pu' }, '30');
+    const colors = sli(2, 250, P0[2]), colV = h('span', { class: 'pu' }, '' + P0[2]);
     const corner = sli(20, 180, 100), coV = h('span', { class: 'pu' }, '100°');
     const dropBg = h('input', { type: 'checkbox' }), overlap = h('input', { type: 'checkbox', checked: true }), del = h('input', { type: 'checkbox', checked: true });
-    const info = h('div', { class: 'pu', style: 'margin-top:6px;min-height:18px' }, '');
+    const info = h('div', { class: 'pu', style: 'margin-top:6px;min-height:18px' }, 'Bildtyp automatisch erkannt: ' + autoT);
     const orig = h('div', { style: 'flex:1;height:300px;border:1px solid #bbb;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;display:flex;align-items:center;justify-content:center;overflow:hidden' }, h('img', { src: url, style: 'max-width:100%;max-height:100%' }));
     const res = h('div', { style: 'flex:1;height:300px;border:1px solid #bbb;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;overflow:hidden' });
     const sl = (el, v) => h('span', { style: 'display:flex;align-items:center;gap:8px;flex:1' }, el, v);
@@ -517,7 +535,12 @@
     const options = (W, H) => {
       const sc = Math.max(W, H) / 1672, c = +colors.value, bw = mode.value === 'bw';
       const cp = c <= 16 ? 5 : c <= 40 ? 6 : c <= 80 ? 7 : 8;
-      return { mode: mode.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, vt: {
+      const flat = bw || c <= 80;
+      const fl = flat ? { mode: mode.value, auto: false, colors: c, speckle: Math.max(0, Math.round(Tr.speckleFor(+detail.value) * (W * H) / (1000 * 1000 * 0.75))), blur: Math.round(+edge.value / 33), overlap: true, pre: false } : null;
+      return { mode: mode.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, flat: fl, vt: flat ? {
+        clustering: 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline', filterSpeckle: 0, colorPrecision: 8, layerDifference: 0,
+        cornerThreshold: Math.round(+corner.value * 0.6), lengthThreshold: 4, spliceThreshold: 45,
+        simplify: Math.min(2.2, Math.max(0.6, (0.4 + +smooth.value / 100 * 4) * Math.max(0.7, sc))), pathPrecision: 2 } : {
         clustering: bw ? 'bw' : 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline',
         filterSpeckle: Math.max(0, Math.round(Math.pow((100 - +detail.value) / 100, 1.5) * 55 * sc)),
         colorPrecision: cp, layerDifference: Math.max(3, Math.min(24, Math.round(300 / c))),
@@ -553,7 +576,7 @@
         SD.toast('Vektorisiere … 0 %');
         setTimeout(async () => {
           try {
-            const d = getPx(im, side()); let op = options(d.W, d.H);
+            const fl0 = mode.value === 'bw' || +colors.value <= 80, d = getPx(im, fl0 ? Math.min(3000, side() * 2) : side(), fl0); let op = options(d.W, d.H);
             SD.toast('Vektorisiere … (kann bei hoher Qualität bis zu einer halben Minute dauern)');
             let r = await Tr.vtResult(d.px, d.W, d.H, op);
             const BUDGET = 150000, nn = Tr.countNodes(r);
