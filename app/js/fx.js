@@ -108,7 +108,10 @@
   function distToBox(b, p) { const dx = Math.max(b[0] - p[0], 0, p[0] - b[2]), dy = Math.max(b[1] - p[1], 0, p[1] - b[3]); return Math.hypot(dx, dy); }
   T.contour = {
     cursor: 'crosshair', d: null,
-    down(e, p) { const o = selectUnder(e) || selOne(); if (!o || o.type === 'dim' || o.type === 'group') { this.d = null; return; } this.d = { o, p0: p, c: o.contour ? Object.assign({}, o.contour) : null }; },
+    down(e, p) {
+      const cur = selOne(), cb = cur && R.inkAabb(cur), cw = cur && cur.contour ? cur.contour.w : 0, onCur = cb && p[0] >= cb[0] - cw - px(4) && p[0] <= cb[2] + cw + px(4) && p[1] >= cb[1] - cw - px(4) && p[1] <= cb[3] + cw + px(4);
+      if (!SD.hitTop(e) && !onCur) { this.d = null; SD.setSel([]); SD.setTool('select'); return; }   // Klick ins Leere: zurück zum Auswahl-Werkzeug
+      const o = selectUnder(e) || selOne(); if (!o || o.type === 'dim' || o.type === 'group') { this.d = null; return; } this.d = { o, p0: p, c: o.contour ? Object.assign({}, o.contour) : null }; },
     move(e, p) {
       const d = this.d; if (!d) return;
       const b = R.inkAabb(d.o); let w = distToBox(b, p);
