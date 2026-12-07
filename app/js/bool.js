@@ -228,15 +228,16 @@
     return B.loopsToPath(B.trace(m, W + 2, H + 2, s, box), style);
   };
   /* Objekt -> Bild (Rasterisierung) */
-  B.rasterize = function (doc, o, dpi) {
+  B.rasterize = function (doc, o, dpi, opt) {
+    opt = opt || {};
     const bb = M.aabb(o), w = bb[2] - bb[0], h = bb[3] - bb[1], s = dpi / 25.4;
     const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * s)); cv.height = Math.max(1, Math.round(h * s));
     return new Promise(res => {
       const ctx = { defs: [], doc, hit: false, z: 1 };
       const body = SD.R.objMarkup(o, ctx);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${cv.width}" height="${cv.height}" viewBox="${bb[0]} ${bb[1]} ${w} ${h}"><defs>${ctx.defs.join('')}</defs>${body}</svg>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg"${opt.aa === false ? ' shape-rendering="crispEdges"' : ''} width="${cv.width}" height="${cv.height}" viewBox="${bb[0]} ${bb[1]} ${w} ${h}"><defs>${ctx.defs.join('')}</defs>${body}</svg>`;
       const img = new Image();
-      img.onload = () => { cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); res({ url: cv.toDataURL('image/png'), box: bb }); };
+      img.onload = () => { if (opt.transparent === false) { const c0 = cv.getContext('2d'); c0.fillStyle = '#fff'; c0.fillRect(0, 0, cv.width, cv.height); } cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); res({ url: cv.toDataURL('image/png'), box: bb }); };
       img.onerror = () => res(null);
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     });

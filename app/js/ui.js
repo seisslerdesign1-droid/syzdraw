@@ -492,16 +492,54 @@
   A['fx.trans'] = () => SD.setStyle(o => { o.opacity = 0.5; }, 'Transparenz'); A['fx.transoff'] = () => SD.setStyle(o => { o.opacity = 1; o.trans = null; }, 'Transparenz');
   A['fx.grad'] = () => SD.setStyle(o => { if (o.type === 'dim' || o.type === 'image') return; const c = o.fill && o.fill.col || S.fillCol; o.fill = { t: 'linear', col: c, c2: U.WHITE, angle: 90 }; }, 'Farbverlauf');
   A['fx.nofill'] = () => SD.setStyle(o => { o.fill = null; }, 'Füllung entfernen');
-  A['bmp.convert'] = async () => {
+  A['bmp.convert'] = () => {
     const sel = SD.selObjs(); if (!sel.length) { SD.toast('Zuerst ein Objekt auswählen.'); return; }
     const doc = SD.doc(), page = SD.page();
-    for (const o of sel) {
-      const r = await SD.B.rasterize(doc, o, 300); if (!r) continue;
-      const id = 'a' + U.uid(); doc.assets[id] = r.url;
-      const b = r.box, img = M.baseObj('image', { asset: id, w: b[2] - b[0], h: b[3] - b[1], cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2 }); img.stroke = null;
-      const f = M.findObj(page, o.id); f.list.splice(f.i, 1, img); SD.cur().sel = SD.cur().sel.map(i => i === o.id ? img.id : i);
-    }
-    SD.commit('In Bitmap umwandeln');
+    const dpi = h('input', { type: 'text', value: '300', list: 'dpiList', style: 'width:90px' }), dl = h('datalist', { id: 'dpiList' }, [72, 96, 150, 200, 300, 500, 600, 1200].map(v => h('option', { value: v })));
+    const mode = h('select', {}, [['rgb', 'RGB-Farbe (24 Bit)'], ['cmyk', 'CMYK-Farbe (32 Bit)'], ['gray', 'Graustufen (8 Bit)'], ['bw', 'Schwarzweiß (1 Bit)']].map(a => h('option', { value: a[0], selected: a[0] === (doc.colorMode === 'CMYK' ? 'cmyk' : 'rgb') }, a[1])));
+    const dith = h('input', { type: 'checkbox' }), over = h('input', { type: 'checkbox' }), aa = h('input', { type: 'checkbox', checked: true }), tr = h('input', { type: 'checkbox', checked: true });
+    const lab = (el, t, id) => h('label', { style: 'display:flex;align-items:center;gap:6px' }, el, t);
+    const size = h('div', { class: 'pu' }, '');
+    const bpp = () => ({ rgb: 3, cmyk: 4, gray: 1, bw: 1 / 8 })[mode.value];
+    const upd = () => {
+      dith.disabled = mode.value !== 'bw'; if (dith.disabled) dith.checked = false; over.disabled = mode.value !== 'cmyk'; if (over.disabled) over.checked = false;
+      const d = Math.max(1, +String(dpi.value).replace(',', '.') || 300), s = d / 25.4; let tot = 0;
+      sel.forEach(o => { const bb = M.aabb(o); tot += Math.max(1, Math.round((bb[2] - bb[0]) * s)) * Math.max(1, Math.round((bb[3] - bb[1]) * s)) * bpp(); });
+      size.textContent = 'Unkomprimierte Dateigröße: ' + (tot / 1048576).toFixed(2).replace('.', ',') + ' MB';
+    };
+    [dpi, mode].forEach(e => { e.addEventListener('input', upd); e.addEventListener('change', upd); });
+    const grp = (t, ...c) => h('fieldset', { style: 'border:1px solid #bbb;border-radius:3px;margin:4px 0;padding:8px 10px;display:flex;flex-direction:column;gap:6px' }, h('legend', { style: 'padding:0 4px' }, t), ...c);
+    const body = h('div', {}, dl, row('Auflösung:', h('span', { style: 'display:flex;gap:6px;align-items:center' }, dpi, 'dpi')),
+      grp('Farbe', row('Farbmodus:', mode), lab(dith, 'Gerastert'), lab(over, 'Schwarz immer überdrucken')),
+      grp('Optionen', lab(aa, 'Anti-Alias'), lab(tr, 'Transparenter Hintergrund')), size);
+    upd();
+    SD.dialog({ title: 'In Bitmap konvertieren', width: 420, body, buttons: [{ label: 'Abbrechen' }, { label: 'OK', primary: true, onclick: async () => {
+      const d = Math.min(1200, Math.max(10, +String(dpi.value).replace(',', '.') || 300)), md = mode.value;
+      for (const o of sel) {
+        const bb = M.aabb(o); if ((bb[2] - bb[0]) * (bb[3] - bb[1]) * (d / 25.4) ** 2 > 6e7) { SD.toast('Auflösung zu hoch für diese Größe.'); return; }
+        const r = await SD.B.rasterize(doc, o, d, { aa: aa.checked, transparent: tr.checked }); if (!r) continue;
+        let url = r.url;
+        if (md !== 'rgb' || !aa.checked) {
+          const im = await new Promise(rs => { const i = new Image(); i.onload = () => rs(i); i.src = url; });
+          const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0);
+          const dt = c.getImageData(0, 0, cv.width, cv.height), px = dt.data, W = cv.width, H = cv.height;
+          if (md === 'cmyk') { const cache = new Map(); for (let i = 0; i < px.length; i += 4) { const key = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2]; let v = cache.get(key); if (!v) { v = U.cmykToRgb(...U.rgbToCmyk(px[i], px[i + 1], px[i + 2])); cache.set(key, v); } px[i] = v[0]; px[i + 1] = v[1]; px[i + 2] = v[2]; } }
+          else if (md === 'gray') { for (let i = 0; i < px.length; i += 4) { const g = Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]); px[i] = px[i + 1] = px[i + 2] = g; } }
+          else if (md === 'bw') {
+            const g = new Float32Array(W * H); for (let i = 0; i < W * H; i++) g[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+            if (dith.checked) { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, old = g[i], nv = old < 128 ? 0 : 255, er = old - nv; g[i] = nv; if (x + 1 < W) g[i + 1] += er * 7 / 16; if (y + 1 < H) { if (x > 0) g[i + W - 1] += er * 3 / 16; g[i + W] += er * 5 / 16; if (x + 1 < W) g[i + W + 1] += er / 16; } } }
+            for (let i = 0; i < W * H; i++) { const v = g[i] < 128 ? 0 : 255; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v; }
+          }
+          if (!aa.checked) for (let i = 3; i < px.length; i += 4) px[i] = px[i] >= 128 ? 255 : 0;
+          c.putImageData(dt, 0, 0); url = cv.toDataURL('image/png');
+        }
+        const id = 'a' + U.uid(); doc.assets[id] = url;
+        const b = r.box, img = M.baseObj('image', { asset: id, w: b[2] - b[0], h: b[3] - b[1], cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2 }); img.stroke = null;
+        img.info = { mode: { rgb: 'RGB', cmyk: 'CMYK', gray: 'Graustufen', bw: 'Schwarzweiß' }[md], dpi: [Math.round(d), Math.round(d)], overprintBlack: over.checked };
+        const f = M.findObj(page, o.id); f.list.splice(f.i, 1, img); SD.cur().sel = SD.cur().sel.map(i => i === o.id ? img.id : i);
+      }
+      SD.commit('In Bitmap konvertieren');
+    } }] });
   };
   const textObjs = () => SD.selObjs().filter(o => o.type === 'text');
   const setText = (fn, l) => { const t = textObjs(); if (!t.length) { SD.toast('Zuerst einen Text auswählen.'); return; } t.forEach(o => { fn(o); R.syncText(o); }); SD.commit(l || 'Text'); };
