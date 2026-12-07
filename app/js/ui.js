@@ -221,11 +221,34 @@
     });
     bar.append(h('button', { class: 'plus', title: 'Neues Dokument', onclick: () => run('file.new'), html: '+' }));
   }
+  /* Ungespeichert: Abbrechen / Schließen ohne Speichern / Speichern unter… */
+  SD.askUnsaved = function (i, onDone, title) {
+    const D = S.docs[i];
+    SD.dialog({
+      title: title || 'Dokument schließen',
+      body: h('p', {}, `„${D.file || D.doc.name}" hat ungespeicherte Änderungen. Was soll passieren?`),
+      buttons: [
+        { label: 'Abbrechen' },
+        { label: 'Schließen ohne Speichern', onclick: () => { onDone(); } },
+        { label: 'Speichern unter…', primary: true, onclick: () => { (async () => { const k = S.docs.indexOf(D); if (k < 0) return; SD.setActive(k); try { await SD.IO.save(true); } catch (e) { console.error(e); } if (!D.dirty) onDone(); })(); } }
+      ]
+    });
+  };
   function closeDocConfirm(i) {
     const D = S.docs[i];
     if (!D.dirty) { SD.closeDoc(i); return; }
-    SD.dialog({ title: 'Dokument schließen', body: h('p', {}, `„${D.file || D.doc.name}" hat ungespeicherte Änderungen. Trotzdem schließen?`), buttons: [{ label: 'Abbrechen' }, { label: 'Schließen ohne Speichern', primary: true, onclick: () => SD.closeDoc(i) }] });
+    SD.askUnsaved(i, () => { const k = S.docs.indexOf(D); if (k >= 0) SD.closeDoc(k); });
   }
+  /* Programm beenden: jedes ungespeicherte Dokument der Reihe nach fragen */
+  SD.confirmAppClose = function (onAllDone) {
+    const list = S.docs.filter(d => d.dirty);
+    const next = () => {
+      const D = list.shift(); if (!D) return onAllDone();
+      const i = S.docs.indexOf(D); if (i < 0 || !D.dirty) return next();
+      SD.setActive(i); SD.askUnsaved(i, next, 'Programm beenden');
+    };
+    next();
+  };
   SD.on('docs', buildTabs); SD.on('dirty', buildTabs);
 
   /* ---------- Farbpalette ---------- */

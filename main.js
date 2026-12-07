@@ -5,7 +5,7 @@ const fs = require('fs');
 if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox'); // nötig für AppImage auf manchen Systemen
 
 const EXT = /\.(sdr|cdr|svg|png|jpe?g|webp|gif|pdf|ai)$/i;
-let win = null, ready = false;
+let win = null, ready = false, forceClose = false;
 const pending = [];
 
 function fileArgs(argv) {
@@ -24,6 +24,7 @@ else {
   });
   app.on('open-file', (e, p) => { e.preventDefault(); sendFile(p); }); // macOS
 
+  ipcMain.handle('close-now', () => { forceClose = true; if (win) win.destroy(); });
   ipcMain.handle('renderer-ready', () => { ready = true; pending.splice(0).forEach(sendFile); });
 
   app.whenReady().then(() => {
@@ -40,6 +41,7 @@ else {
     win.webContents.on('will-navigate', e => e.preventDefault());
     fileArgs(process.argv).forEach(p => pending.push(p));
     win.loadFile(path.join(__dirname, 'app', 'index.html'));
+    win.on('close', e => { if (!forceClose && ready) { e.preventDefault(); win.webContents.send('request-close'); } }); // Ungespeichertes: Programm fragt selbst
     win.on('closed', () => { win = null; });
   });
   app.on('window-all-closed', () => app.quit());

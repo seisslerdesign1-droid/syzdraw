@@ -116,8 +116,9 @@
       buttons: [{ label: 'Abbrechen' }, { label: 'OK', primary: true, onclick: () => { doc.name = name.value || doc.name; doc.meta.author = author.value; doc.meta.notes = notes.value; D.units = un.value; if (doc.colorMode !== mode.value) { doc.colorMode = mode.value; SD.rebuildPalette && SD.rebuildPalette(); } D.dirty = true; SD.commit('Dokumenteigenschaften'); SD.emit('docs'); SD.refresh(); SD.emit('sel'); } }] });
   };
   A['file.exit'] = () => {
+    if (window.syzDesktop) { window.close(); return; }
     const go = () => { window.close(); SD.toast('Das Browserfenster lässt sich nicht automatisch schließen. Bitte Tab schließen.'); };
-    if (S.docs.some(d => d.dirty)) SD.dialog({ title: 'Beenden', body: h('p', {}, 'Es gibt ungespeicherte Änderungen. Trotzdem beenden?'), buttons: [{ label: 'Abbrechen' }, { label: 'Beenden', primary: true, onclick: go }] }); else go();
+    SD.confirmAppClose(go);
   };
 
   /* ================= Bearbeiten ================= */
