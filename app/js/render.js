@@ -404,7 +404,7 @@
   };
 
   /* ---------- Overlay (Auswahl, Griffe, Hilfsgrafik) ---------- */
-  const HS = 7;
+  const HS = 8;
   R.handlePoints = function (sel) {
     // gibt {pts:{nw:[x,y]...}, rotated, center}
     if (!sel.length) return null;
@@ -457,7 +457,7 @@
           s += `<path d="M${c[0] - 4} ${c[1] - 4}L${c[0] + 4} ${c[1] + 4}M${c[0] + 4} ${c[1] - 4}L${c[0] - 4} ${c[1] + 4}" stroke="#000" stroke-width="1"/>`;
           for (const k of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
             const p = P(k);
-            s += `<rect data-h="${k}" class="h-sq" x="${p[0] - HS / 2}" y="${p[1] - HS / 2}" width="${HS}" height="${HS}" fill="#000" style="cursor:${R.handleCursor(hp, k)}"/>`;
+            s += `<rect data-h="${k}" class="h-sq" x="${p[0] - HS / 2}" y="${p[1] - HS / 2}" width="${HS}" height="${HS}" fill="#000" stroke="#fff" stroke-width="3" paint-order="stroke" style="cursor:${R.handleCursor(hp, k)}"/>`;
           }
         }
       }
