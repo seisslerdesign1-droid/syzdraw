@@ -443,6 +443,18 @@
     SD.commit('Tabelle');
   };
 
+  /* Zeilen/Spalten ändern, Gesamtgröße der Tabelle bleibt erhalten */
+  SD.tableResize = function (rows, cols) {
+    const o = SD.selObjs().find(x => x.type === 'table'); if (!o) return;
+    rows = Math.max(1, Math.min(50, Math.round(rows || 1))); cols = Math.max(1, Math.min(30, Math.round(cols || 1)));
+    const fit = (arr, n, total) => { const avg = arr.reduce((a, b) => a + b, 0) / arr.length; let a = arr.slice(0, n); while (a.length < n) a.push(avg); const sum = a.reduce((x, y) => x + y, 0); return a.map(v => v * total / sum); };
+    const oldR = o.rowH.length, oldC = o.colW.length, W = o.w, H = o.h;
+    o.rowH = fit(o.rowH, rows, H); o.colW = fit(o.colW, cols, W);
+    o.cells = o.cells.slice(0, rows); while (o.cells.length < rows) o.cells.push(Array(oldC).fill(''));
+    o.cells.forEach(r => { r.length = Math.min(r.length, cols); while (r.length < cols) r.push(''); });
+    o.w = W; o.h = H; SD.commit('Tabelle');
+  };
+
   /* =============== BEMASSUNG =============== */
   function newDim(kind, pts, extra) {
     const o = M.baseObj('dim', Object.assign({ kind, pts, size: 10, arrow: 2.2 }, extra || {}));

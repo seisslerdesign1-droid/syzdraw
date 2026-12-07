@@ -170,7 +170,8 @@
     if (tool === 'crop') { add(tbtn('Beschneiden (Enter)', 'Auf den Rahmen beschneiden', () => T.crop.apply()), tbtn('Rahmen verwerfen', 'Esc', () => { T.crop.box = null; SD.setTmp([], ''); SD.emit('propchange'); }), h('span', { class: 'phint' }, T.crop.box ? 'Rahmen aufgezogen – Enter drücken' : 'Rahmen aufziehen')); return; }
     if (tool === 'table' || (o && o.type === 'table')) {
       if (o && o.type === 'table') add(tbtn('+ Zeile', 'Zeile unten einfügen', () => SD.tableOp('rowBelow')), tbtn('+ Spalte', 'Spalte rechts einfügen', () => SD.tableOp('colRight')), tbtn('− Zeile', 'Letzte Zeile löschen', () => SD.tableOp('delRow')), tbtn('− Spalte', 'Letzte Spalte löschen', () => SD.tableOp('delCol')), sep());
-      add(num('Zeilen', () => S.opts.tableRows, v => { S.opts.tableRows = U.clamp(Math.round(v), 1, 50); }, { label: 'Zeilen:', d: 0, w: 44 }), num('Spalten', () => S.opts.tableCols, v => { S.opts.tableCols = U.clamp(Math.round(v), 1, 30); }, { label: 'Spalten:', d: 0, w: 44 }));
+      const isT = o && o.type === 'table';
+      add(num('Zeilen', () => isT ? o.rowH.length : S.opts.tableRows, v => { S.opts.tableRows = U.clamp(Math.round(v), 1, 50); if (isT) SD.tableResize(S.opts.tableRows, o.colW.length); }, { label: 'Zeilen:', d: 0, w: 44 }), num('Spalten', () => isT ? o.colW.length : S.opts.tableCols, v => { S.opts.tableCols = U.clamp(Math.round(v), 1, 30); if (isT) SD.tableResize(o.rowH.length, S.opts.tableCols); }, { label: 'Spalten:', d: 0, w: 44 }));
       if (o && o.type === 'table') add(sep(), num('Schriftgröße', () => o.size, v => { o.size = Math.max(4, v); SD.commit('Tabelle'); }, { label: 'Schrift:', unit: 'pt', d: 1, w: 48 }));
       addStroke(add, sels); return;
     }
