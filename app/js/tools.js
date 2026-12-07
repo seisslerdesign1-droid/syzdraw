@@ -45,6 +45,24 @@
     }
     return null;
   };
+  /* Treffer auch im Inneren von Objekten ohne Füllung (für den Farbeimer der Pipette) */
+  SD.hitTopLoose = function (e) {
+    const id = SD.hitTop(e); if (id) return id;
+    const gs = Array.from(document.querySelectorAll('#content [data-layer] > g[data-id]')).reverse();
+    for (const g of gs) {
+      const els = g.querySelectorAll('path,rect,ellipse,circle,polygon');
+      for (const el of els) {
+        try {
+          const m = el.getScreenCTM(); if (!m || !el.isPointInFill) continue;
+          const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+          if (el.isPointInFill(pt)) return g.getAttribute('data-id');
+        } catch (_) {}
+      }
+      const r = g.getBoundingClientRect();
+      if (g.querySelector('text') && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return g.getAttribute('data-id');
+    }
+    return null;
+  };
   function pointInPoly(pt, poly) {
     let c = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -751,7 +769,7 @@
         else if (r && r.wait) SD.toast('Bild wird geladen – gleich nochmal klicken.');
         else SD.toast('Dieses Objekt hat keine Farbe.');
       } else {
-        const id = SD.hitTop(e);
+        const id = SD.hitTopLoose(e);
         if (id) {
           const f = M.findObj(pg, id);
           if (f && f.o && f.o.type === 'image' && !e.shiftKey) { SD.toast('Bitmaps haben keine Füllfarbe – auf ein Vektorobjekt klicken.'); return; }
