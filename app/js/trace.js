@@ -306,7 +306,7 @@
     return out;
   }
   /* Mehrheitsfilter auf der Farbflächen-Karte: glättet das Rauschen an Verlaufsgrenzen (viele Farben) */
-  function modeFilter(L, W, H, passes) {
+  function modeFilter(L, W, H, passes, pal, maxD) {
     let A = L, B = new Uint8Array(L.length); const cnt = new Uint16Array(256), nb = new Uint8Array(9);
     for (let p = 0; p < passes; p++) {
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -315,6 +315,7 @@
         for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; const v = A[yy * W + xx]; if (v === 255) continue; if (cnt[v]++ === 0) nb[n++] = v; } }
         let best = c0, bc = cnt[c0];
         for (let k = 0; k < n; k++) { const v = nb[k]; if (cnt[v] > bc) { bc = cnt[v]; best = v; } }
+        if (best !== c0 && pal && maxD) { const a = pal[c0], b = pal[best]; if (Math.hypot((a[0] - b[0]) * 0.8, a[1] - b[1], (a[2] - b[2]) * 0.9) > maxD) best = c0; }   // dünne kontrastreiche Linien nicht wegfiltern
         for (let k = 0; k < n; k++) cnt[nb[k]] = 0;
         B[i] = best;
       }
@@ -329,7 +330,7 @@
     let px = rgba;
     if (mode !== 'color') { px = new Uint8ClampedArray(rgba); for (let i = 0; i < N; i++) { const g = Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]); px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g; } }
     if (opts.blur > 0) px = blur3(px, W, H, opts.blur | 0);
-    if (mode === 'color' && (opts.pre != null ? opts.pre : (opts.colors | 0) > 40) && !opts.auto) { const rr = Math.max(2, Math.round(Math.max(W, H) / 600)); px = bilateral(bilateral(px, W, H, rr, 28 / 8), W, H, rr, 28 / 8); }
+    if (mode === 'color' && (opts.pre != null ? opts.pre : (opts.colors | 0) > 40) && !opts.auto) { const rr = Math.max(2, Math.round(Math.max(W, H) / 450)), sg = (opts.preSigma || 24) / 8; for (let it = 0; it < (opts.prePasses || 3); it++) px = bilateral(px, W, H, rr, sg); }
     let pal;
     if (mode === 'bw') { const th = otsu(px, N); pal = [[0, 0, 0], [255, 255, 255]]; px = px === rgba ? new Uint8ClampedArray(px) : px; for (let i = 0; i < N; i++) { const v = px[i * 4] <= th ? 0 : 255; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v; } }
     else {
@@ -369,7 +370,7 @@
         for (let i = 0; i < N; i++) if (L[i] !== 255) L[i] = map[L[i]];
       }
     }
-    { const mp = opts.modePasses != null ? opts.modePasses : (nP > 24 ? 1 : 0); if (mp > 0 && mode !== 'bw') modeFilter(L, W, H, mp); }
+    { const mp = opts.modePasses != null ? opts.modePasses : (nP > 24 ? 1 : 0); if (mp > 0 && mode !== 'bw') modeFilter(L, W, H, mp, pal, 28); }
     removeSpeckles(L, W, H, opts.speckle | 0, true, mode === 'color' ? pal : null, nP > 24 ? 45 : 0); removeSpeckles(L, W, H, opts.speckle | 0, true, mode === 'color' ? pal : null, nP > 24 ? 45 : 0);
     const area = new Float64Array(256); for (let i = 0; i < N; i++) area[L[i]]++;
     const order = []; for (let k = 0; k < nP; k++) if (area[k] > 0) order.push(k);
