@@ -5,11 +5,17 @@ const os = require('os');
 /* Protokoll für die Fehlersuche: ~/SyzDraw-Log.txt */
 const LOGF = path.join(os.homedir(), 'SyzDraw-Log.txt');
 function log() { try { fs.appendFileSync(LOGF, new Date().toISOString() + ' ' + Array.from(arguments).map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ') + '\n'); } catch (e) { } }
-try { fs.writeFileSync(LOGF, ''); } catch (e) { }
+if (!process.argv.some(x => x.startsWith('--syz-try='))) try { fs.writeFileSync(LOGF, ''); } catch (e) { }
 log('Start', process.platform, process.arch, 'electron', process.versions.electron, 'chrome', process.versions.chrome, 'XDG_SESSION_TYPE=' + process.env.XDG_SESSION_TYPE, 'root=' + (process.getuid && process.getuid() === 0));
 process.on('uncaughtException', e => log('uncaughtException', String(e && e.stack || e)));
 
+const TRY = (() => { const a = process.argv.find(x => x.startsWith('--syz-try=')); return a ? +a.split('=')[1] || 0 : 0; })();
+log('Startversuch', TRY);
 if (process.platform === 'linux') {
+  app.commandLine.appendSwitch('enable-logging', 'file'); app.commandLine.appendSwitch('log-file', path.join(os.homedir(), 'SyzDraw-Chromium.log')); app.commandLine.appendSwitch('v', '0');
+  if (TRY >= 1) app.commandLine.appendSwitch('ozone-platform', 'x11');                       // XWayland statt Wayland
+  if (TRY >= 2) app.commandLine.appendSwitch('js-flags', '--jitless');                        // V8 ohne Maschinencode-Speicher (Absturz beim Speicherreservieren)
+  if (TRY >= 3) { app.commandLine.appendSwitch('disable-features', 'Vulkan,UseSkiaRenderer'); app.commandLine.appendSwitch('use-gl', 'disabled'); }
   app.commandLine.appendSwitch('no-sandbox'); // nötig für AppImage auf manchen Systemen
   app.disableHardwareAcceleration();          // verhindert den weißen Bildschirm bei Grafiktreibern/VMs, die GPU-Beschleunigung nicht vertragen
   app.commandLine.appendSwitch('disable-gpu');
@@ -53,7 +59,11 @@ else {
     win.webContents.on('will-navigate', e => e.preventDefault());
     fileArgs(process.argv).forEach(p => pending.push(p));
     win.webContents.on('console-message', (e, level, msg, line, src) => { if (level >= 2) { console.error('[Fehler]', msg, src + ':' + line); log('Konsole-Fehler', msg, src + ':' + line); } });
-    win.webContents.on('render-process-gone', (e, d) => { console.error('[Renderer beendet]', d && d.reason); log('Renderer beendet', d && d.reason, d && d.exitCode); });
+    win.webContents.on('render-process-gone', (e, d) => { console.error('[Renderer beendet]', d && d.reason); log('Renderer beendet', d && d.reason, d && d.exitCode);
+      if (process.platform === 'linux' && d && d.reason !== 'clean-exit' && d.reason !== 'killed' && TRY < 3) {   // automatisch mit vorsichtigeren Einstellungen neu starten
+        const args = process.argv.slice(1).filter(x => !x.startsWith('--syz-try=')).concat('--syz-try=' + (TRY + 1));
+        log('Neustart mit Versuch', TRY + 1); forceClose = true; app.relaunch({ execPath: process.env.APPIMAGE || process.execPath, args }); app.exit(0);
+      } });
     win.webContents.on('did-finish-load', () => { log('Seite geladen');
       setTimeout(() => { if (!win) return; win.webContents.executeJavaScript("JSON.stringify({menubar:document.querySelector('#menubar')&&document.querySelector('#menubar').children.length,w:innerWidth,h:innerHeight,ready:document.readyState,SD:typeof window.SD})").then(r => log('Prüfung nach 4 s', r)).catch(e => log('Prüfung fehlgeschlagen', String(e))); try { log('GPU', app.getGPUFeatureStatus()); } catch (e) { } }, 4000); });
     win.webContents.on('unresponsive', () => log('Fenster reagiert nicht'));
