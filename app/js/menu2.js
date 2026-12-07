@@ -69,7 +69,7 @@
       ['In Bitmap konvertieren…', 'bmp.convert', '', dis(N0)], '-',
       ['Bitmap anpassen…', 'bmp.adjust', '', dis(noImg)], '-',
       { sub: 'Modus', items: [['Schwarzweiß (1 Bit)', 'bmp.bw', '', dis(noImg)], ['Graustufen (8 Bit)', 'bmp.gray', '', dis(noImg)]] }, '-',
-      ['Bitmap nachzeichnen…', 'bmp.trace', '', dis(noImg)], ['Blitzvektorisierung', 'bmp.vector', '', dis(noImg)]]],
+      ['Bitmap vektorisieren…', 'bmp.trace', '', dis(noImg)], ['Blitzvektorisierung', 'bmp.vector', '', dis(noImg)]]],
     ['Text', [
       ['Text bearbeiten…', 'text.edit', 'Strg+Umschalt+T', dis(noText)], '-',
       ['Konvertieren', 'text.convert', 'Strg+F8', dis(noText)], '-',

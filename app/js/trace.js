@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Bitmap nachzeichnen (Vektorisierung): Farbreduktion, Flächen, Konturverfolgung, Bézier-Anpassung */
+/* SyzDraw – Bitmap vektorisieren (Vektorisierung): Farbreduktion, Flächen, Konturverfolgung, Bézier-Anpassung */
 (function (SD) {
   const U = SD.U, M = SD.M, h = U.h;
   const Tr = SD.Trace = {};
@@ -345,9 +345,9 @@
       SD.row('Flecken entfernen', sl(speckle, spV)), SD.row('Glättung', sl(smooth, smV)), SD.row('Ecken ab', sl(corner, coV)),
       SD.row('Hintergrund weglassen', dropBg), SD.row('Flächen überlappen (keine Lücken)', overlap), SD.row('Originalbild löschen', del));
     const dlg = SD.dialog({
-      title: 'Bitmap nachzeichnen', width: 760, body,
-      buttons: [{ label: 'Abbrechen' }, { label: 'Nachzeichnen', primary: true, onclick: () => {
-        SD.toast('Zeichne nach …');
+      title: 'Bitmap vektorisieren', width: 760, body,
+      buttons: [{ label: 'Abbrechen' }, { label: 'Vektorisieren', primary: true, onclick: () => {
+        SD.toast('Vektorisiere …');
         setTimeout(() => {
           try {
             const op = options(), d = getPx(im, +detail.value); op.speckle = Math.max(0, Math.round(op.speckle * (d.W * d.H) / (1000 * 1000 * 0.75)));
@@ -359,11 +359,11 @@
             let g;
             if (objs.length > 1) { g = M.baseObj('group', { children: objs, fill: null, stroke: null }); M.syncGroup(g); } else g = objs[0];
             if (o.rot) M.rotateAbout(g, o.cx, o.cy, o.rot);
-            g.name = 'Nachgezeichnet';
+            g.name = 'Vektorisiert';
             if (del.checked && f) { list.splice(idx, 1, g); } else if (f) { list.splice(idx + 1, 0, g); } else list.push(g);
-            D.sel = [g.id]; SD.commit('Bitmap nachzeichnen'); SD.emit('sel');
-            SD.toast(`Nachgezeichnet: ${r.layers.length} Farbflächen, ${Tr.countNodes(r)} Knoten.`);
-          } catch (e) { console.error(e); SD.toast('Nachzeichnen fehlgeschlagen: ' + e.message); }
+            D.sel = [g.id]; SD.commit('Bitmap vektorisieren'); SD.emit('sel');
+            SD.toast(`Vektorisiert: ${r.layers.length} Farbflächen, ${Tr.countNodes(r)} Knoten.`);
+          } catch (e) { console.error(e); SD.toast('Vektorisieren fehlgeschlagen: ' + e.message); }
         }, 30);
       } }]
     });

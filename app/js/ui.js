@@ -49,7 +49,7 @@
       ['Schatten hinzufügen', 'fx.shadow'], ['Schatten entfernen', 'fx.shadowoff'], '-',
       ['Transparenz hinzufügen (50 %)', 'fx.trans'], ['Transparenz entfernen', 'fx.transoff'], '-',
       ['Farbverlauf hinzufügen', 'fx.grad'], ['Füllung entfernen', 'fx.nofill']]],
-    ['Bitmaps', [['Bitmap importieren…', 'file.import'], ['Bitmap nachzeichnen…', 'bmp.trace'], ['In Bitmap umwandeln…', 'bmp.convert'], ['Seite als Bild exportieren…', 'file.export']]],
+    ['Bitmaps', [['Bitmap importieren…', 'file.import'], ['Bitmap vektorisieren…', 'bmp.trace'], ['In Bitmap umwandeln…', 'bmp.convert'], ['Seite als Bild exportieren…', 'file.export']]],
     ['Text', [
       ['Text bearbeiten', 'text.edit'], '-', ['Fett', 'text.bold'], ['Kursiv', 'text.italic'], ['Unterstrichen', 'text.underline'], '-',
       ['Linksbündig', 'text.left'], ['Zentriert', 'text.center'], ['Rechtsbündig', 'text.right'], '-',
