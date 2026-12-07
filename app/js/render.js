@@ -50,8 +50,8 @@
   };
 
   /* Enge Umrandung (Schriftzug statt Zeilenkasten) in Weltkoordinaten */
-  R.inkAabb = function (o) {
-    if (o.type !== 'text' || !o.text) return M.aabb(o);
+  R.inkLocal = function (o) {
+    if (o.type !== 'text' || !o.text) return null;
     if (!mctx) mctx = document.createElement('canvas').getContext('2d');
     const L = R.textLayout(o); mctx.font = R.fontStr(o, 100);
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const k = L.size / 100;
@@ -61,8 +61,11 @@
       x0 = Math.min(x0, sx - m.actualBoundingBoxLeft * k); x1 = Math.max(x1, sx + m.actualBoundingBoxRight * k);
       y0 = Math.min(y0, base - m.actualBoundingBoxAscent * k); y1 = Math.max(y1, base + m.actualBoundingBoxDescent * k);
     });
-    if (x0 > x1) return M.aabb(o);
-    const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(p => M.toWorld(o, p[0], p[1]));
+    return x0 > x1 ? null : [x0, y0, x1, y1];
+  };
+  R.inkAabb = function (o) {
+    const q = R.inkLocal(o); if (!q) return M.aabb(o);
+    const c = [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]].map(p => M.toWorld(o, p[0], p[1]));
     return [Math.min(...c.map(p => p[0])), Math.min(...c.map(p => p[1])), Math.max(...c.map(p => p[0])), Math.max(...c.map(p => p[1]))];
   };
 
@@ -395,7 +398,8 @@
       if ((o.fx || 1) < 0) { corners = [c[1], c[0], c[3], c[2]]; }
       if ((o.fy || 1) < 0) { corners = [corners[3], corners[2], corners[1], corners[0]]; }
       // lokale Reihenfolge nw,ne,se,sw (ohne Flip-Verdrehung)
-      const q = [[0, 0], [o.w, 0], [o.w, o.h], [0, o.h]].map(p => M.toWorld(o, (o.fx || 1) < 0 ? o.w - p[0] : p[0], (o.fy || 1) < 0 ? o.h - p[1] : p[1]));
+      const il = R.inkLocal(o) || [0, 0, o.w, o.h];
+      const q = [[il[0], il[1]], [il[2], il[1]], [il[2], il[3]], [il[0], il[3]]].map(p => M.toWorld(o, (o.fx || 1) < 0 ? o.w - p[0] : p[0], (o.fy || 1) < 0 ? o.h - p[1] : p[1]));
       corners = q;
     } else {
       const b = M.unionBox(sel);
