@@ -262,6 +262,21 @@
   S.palSet = S.palSet || 'std'; S.palMode = S.palMode || 'cmyk';
   S.palEdit = S.palEdit || {};
   try { const sv = JSON.parse(localStorage.getItem('sd.palEdit') || 'null'); if (sv) S.palEdit = sv; } catch (e) { }
+  /* gespeicherte Paletten: alte Mischtöne für Gelb/Cyan/Magenta durch reines Y/C/M ersetzen */
+  (function migratePure() {
+    const MAP = [['FFE600', [0, 0, 100, 0]], ['00AEEF', [100, 0, 0, 0]], ['E6007E', [0, 100, 0, 0]]];
+    let ch = false;
+    Object.keys(S.palEdit).forEach(k => {
+      const list = S.palEdit[k]; if (!Array.isArray(list)) return;
+      list.forEach((c, i) => MAP.forEach(([h6, pure]) => {
+        const rgb = hx(h6); let match = false;
+        if (c && c.m === 'cmyk') { const o = U.rgbToCmyk(...rgb); match = c.v.every((x, j) => Math.abs(x - o[j]) < 1.5); }
+        else if (c && c.m === 'rgb') match = c.v.every((x, j) => Math.abs(x - rgb[j]) < 2);
+        if (match) { list[i] = c.m === 'rgb' ? U.toMode(U.cmyk(...pure), 'rgb') : U.cmyk(...pure); ch = true; }
+      }));
+    });
+    if (ch) try { localStorage.setItem('sd.palEdit', JSON.stringify(S.palEdit)); } catch (e) { }
+  })();
   function paletteColors() {
     const arr = [], m = S.palMode;
     if (S.palEdit[S.palSet + '/' + m]) return U.clone(S.palEdit[S.palSet + '/' + m]);
