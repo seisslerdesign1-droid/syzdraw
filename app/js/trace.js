@@ -497,7 +497,7 @@
     const url = SD.doc().assets[o.asset], im = await loadImg(url); if (!im) { SD.toast('Bild konnte nicht gelesen werden.'); return; }
     const mode = h('select', {}, [['color', 'Farbe'], ['gray', 'Graustufen'], ['bw', 'Schwarzweiß (Strichgrafik)']].map(a => h('option', { value: a[0] }, a[1])));
     /* Bildtypen wie in CorelDRAW PowerTRACE: Detail / Glättung / Farbanzahl */
-    const PRE = { 'Strichgrafik': [80, 25, 32], 'Logo': [60, 25, 28], 'Detailliertes Logo': [70, 25, 130], 'Clipart': [85, 25, 30], 'Bild niedriger Qualität': [58, 25, 46], 'Bild hoher Qualität': [77, 25, 201] };
+    const PRE = { 'Strichgrafik': [80, 25, 32], 'Logo': [60, 25, 28], 'Detailliertes Logo': [70, 25, 130], 'Clipart': [80, 25, 30], 'Bild niedriger Qualität': [58, 25, 46], 'Bild hoher Qualität': [77, 25, 201] };
     const ptype = h('select', {}, Object.keys(PRE).map(k => h('option', { value: k, selected: k === 'Clipart' }, k)));
     const sli = (min, max, val) => h('input', { type: 'range', min, max, value: val });
     const detail = sli(0, 100, 85), dV = h('span', { class: 'pu' }, '85');
@@ -516,11 +516,11 @@
     const side = () => Math.round(500 + (+detail.value) * 13);
     const options = (W, H) => {
       const sc = Math.max(W, H) / 1672, c = +colors.value, bw = mode.value === 'bw';
-      const cp = c <= 16 ? 4 : c <= 40 ? 5 : c <= 80 ? 6 : c <= 140 ? 7 : 8;
+      const cp = c <= 16 ? 5 : c <= 40 ? 6 : c <= 80 ? 7 : 8;
       return { mode: mode.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, vt: {
         clustering: bw ? 'bw' : 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline',
         filterSpeckle: Math.max(0, Math.round(Math.pow((100 - +detail.value) / 100, 1.5) * 55 * sc)),
-        colorPrecision: cp, layerDifference: Math.max(2, Math.min(40, Math.round(600 / c))),
+        colorPrecision: cp, layerDifference: Math.max(3, Math.min(24, Math.round(300 / c))),
         cornerThreshold: Math.round(+corner.value * 0.6), lengthThreshold: 4, spliceThreshold: 45,
         simplify: Math.max(0.3, (0.5 + +smooth.value / 100 * 6) * Math.max(0.5, sc)), pathPrecision: 2 } };
     };
