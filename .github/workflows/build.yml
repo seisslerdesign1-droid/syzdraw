@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     paths: ['package.json', 'main.js', 'preload.js', 'app/**', 'build/make_assets.py']
+permissions:
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
@@ -38,3 +40,15 @@ jobs:
           path: |
             dist/*.AppImage
             dist/*.deb
+  release:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la out
+          gh release delete neueste --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create neueste out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SyzDraw - neuester Stand" --notes "Windows-Installer (.exe) und Linux (.AppImage / .deb). Wird nach jeder Änderung automatisch ersetzt."
