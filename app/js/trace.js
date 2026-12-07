@@ -417,6 +417,78 @@
     return out;
   };
 
+
+  /* ---------- VTracer (WebAssembly): hierarchische Farbcluster + Spline-Anpassung ---------- */
+  function parseD(d) {
+    const tk = d.match(/[MmLlHhVvCcZz]|-?(?:\d+\.?\d*|\.\d+)/g) || [], subs = []; let i = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0, cur = null;
+    const num = () => parseFloat(tk[i++]), isC = t => /^[A-Za-z]$/.test(t);
+    const fin = () => { if (!cur) return; if (cur.length > 1) { const a = cur[0], b = cur[cur.length - 1]; if (Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6) { if (b.i) a.i = b.i; cur.pop(); } } if (cur.length >= 3) subs.push(cur); cur = null; };
+    while (i < tk.length) {
+      if (isC(tk[i])) { cmd = tk[i++]; if (cmd === 'Z' || cmd === 'z') { fin(); x = sx; y = sy; continue; } }
+      if (!cmd) break;
+      const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase();
+      if (C === 'M') { let nx = num(), ny = num(); if (rel) { nx += x; ny += y; } fin(); cur = [{ x: nx, y: ny }]; sx = nx; sy = ny; x = nx; y = ny; cmd = rel ? 'l' : 'L'; }
+      else if (C === 'L') { let nx = num(), ny = num(); if (rel) { nx += x; ny += y; } if (cur) cur.push({ x: nx, y: ny }); x = nx; y = ny; }
+      else if (C === 'H') { let nx = num(); if (rel) nx += x; if (cur) cur.push({ x: nx, y }); x = nx; }
+      else if (C === 'V') { let ny = num(); if (rel) ny += y; if (cur) cur.push({ x, y: ny }); y = ny; }
+      else if (C === 'C') {
+        let a = num(), b = num(), c = num(), d2 = num(), e = num(), f = num();
+        if (rel) { a += x; b += y; c += x; d2 += y; e += x; f += y; }
+        if (cur) { cur[cur.length - 1].o = [a, b]; cur.push({ x: e, y: f, i: [c, d2] }); } x = e; y = f;
+      } else i++;
+    }
+    fin(); return subs;
+  }
+  function svgToResult(svg, W, H, dropBg) {
+    const layers = [], re = /<path\s+d="([^"]*)"\s+fill="#([0-9a-fA-F]{6})"/g; let m;
+    while ((m = re.exec(svg))) {
+      const subs = parseD(m[1]); if (!subs.length) continue; const c = parseInt(m[2], 16);
+      layers.push({ col: [c >> 16 & 255, c >> 8 & 255, c & 255], subs });
+    }
+    if (dropBg && layers.length > 1) {     // Hintergrundfläche (deckt das ganze Bild) entfernen
+      const l = layers[0]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const n of l.subs[0]) { x0 = Math.min(x0, n.x); x1 = Math.max(x1, n.x); y0 = Math.min(y0, n.y); y1 = Math.max(y1, n.y); }
+      if ((x1 - x0) > W * 0.9 && (y1 - y0) > H * 0.9) layers.shift();
+    }
+    return { W, H, layers };
+  }
+  const VT = { w: null, id: 0, pend: null };
+  function vtWorkerSrc() { return window.VT_GLUE + '\nlet ready=false;onmessage=function(e){const m=e.data;try{if(!ready){initSync({module:m.wasm});ready=true;}const svg=vectorize_rgba(new Uint8Array(m.rgba),m.W,m.H,m.opts);postMessage({id:m.id,svg:svg});}catch(err){postMessage({id:m.id,err:String(err&&err.message||err)});}};'; }
+  const b64 = s => { const t = atob(s), a = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) a[i] = t.charCodeAt(i); return a; };
+  let vtMain = null;
+  /* rechnet im Hintergrund (Worker); ein neuer Auftrag bricht den laufenden ab */
+  Tr.vtrace = function (rgba, W, H, opts) {
+    if (!window.VT_WASM) return Promise.reject(new Error('VTracer nicht geladen'));
+    const px = new Uint8Array(rgba.buffer.slice(rgba.byteOffset, rgba.byteOffset + rgba.byteLength)), id = ++VT.id;
+    if (VT.pend) { VT.pend.rej(new Error('abgebrochen')); VT.pend = null; if (VT.w) { VT.w.terminate(); VT.w = null; } }
+    return new Promise((res, rej) => {
+      VT.pend = { id, res, rej };
+      let w = VT.w;
+      if (!w) { try { w = VT.w = new Worker(URL.createObjectURL(new Blob([vtWorkerSrc()], { type: 'text/javascript' }))); } catch (e) { w = null; } }
+      if (w) {
+        w.onmessage = e => { const m = e.data; if (!VT.pend || VT.pend.id !== m.id) return; const p = VT.pend; VT.pend = null; if (m.err) p.rej(new Error(m.err)); else p.res(m.svg); };
+        w.onerror = e => { if (VT.pend) { const p = VT.pend; VT.pend = null; VT.w = null; p.rej(new Error(e.message || 'Worker-Fehler')); } };
+        w.postMessage({ id, wasm: b64(window.VT_WASM), rgba: px, W, H, opts }, [px.buffer]); return;
+      }
+      /* Ersatz ohne Worker: im Hauptthread (asynchron initialisieren) */
+      (async () => {
+        try {
+          if (!vtMain) { vtMain = new Function(window.VT_GLUE + '\nreturn {init:__wbg_init,run:vectorize_rgba};')(); await vtMain.init({ module_or_path: b64(window.VT_WASM) }); }
+          const svg = vtMain.run(px, W, H, opts); if (VT.pend && VT.pend.id === id) { VT.pend = null; res(svg); }
+        } catch (e) { if (VT.pend && VT.pend.id === id) { VT.pend = null; rej(e); } }
+      })();
+    });
+  };
+  Tr.vtEnabled = () => !!window.VT_WASM;
+  /* Pixel vorbereiten (Graustufen / Kantenglättung) und mit VTracer in das gemeinsame Ergebnisformat bringen */
+  Tr.vtResult = async function (px, W, H, o) {
+    let d = new Uint8ClampedArray(px);
+    if (o.mode === 'gray' || o.mode === 'bw') for (let i = 0; i < d.length; i += 4) { const l = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]); d[i] = d[i + 1] = d[i + 2] = l; }
+    if (o.blur > 0) d = blur3(d, W, H, o.blur | 0);
+    const svg = await Tr.vtrace(d, W, H, o.vt);
+    return svgToResult(svg, W, H, o.dropBg);
+  };
+
   /* ---------- Dialog ---------- */
   const loadImg = url => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = url; });
   const getPx = (im, maxSide) => { const k = Math.min(1, maxSide / Math.max(im.naturalWidth, im.naturalHeight)), W = Math.max(1, Math.round(im.naturalWidth * k)), H = Math.max(1, Math.round(im.naturalHeight * k)); const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0, W, H); return { px: c.getImageData(0, 0, W, H).data, W, H }; };
@@ -442,13 +514,26 @@
     let timer = null, prevData = null;
     /* Reglerwerte (Corel-Skala 0–100) -> Parameter des Vektorisierers */
     const side = () => Math.round(500 + (+detail.value) * 13);
-    const options = () => ({ mode: mode.value, auto: false, colors: +colors.value, speckle: Tr.speckleFor(+detail.value), smooth: Math.min(16, +smooth.value * 0.32), corner: +corner.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, overlap: overlap.checked });
+    const options = (W, H) => {
+      const sc = Math.max(W, H) / 1672, c = +colors.value, bw = mode.value === 'bw';
+      const cp = c <= 16 ? 4 : c <= 40 ? 5 : c <= 80 ? 6 : c <= 140 ? 7 : 8;
+      return { mode: mode.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, vt: {
+        clustering: bw ? 'bw' : 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline',
+        filterSpeckle: Math.max(0, Math.round(Math.pow((100 - +detail.value) / 100, 1.5) * 55 * sc)),
+        colorPrecision: cp, layerDifference: Math.max(2, Math.min(40, Math.round(600 / c))),
+        cornerThreshold: Math.round(+corner.value * 0.6), lengthThreshold: 4, spliceThreshold: 45,
+        simplify: Math.max(0.3, (0.5 + +smooth.value / 100 * 6) * Math.max(0.5, sc)), pathPrecision: 2 } };
+    };
     const sched = () => { clearTimeout(timer); info.textContent = 'Berechne …'; timer = setTimeout(run, 180); };
-    function run() {
+    let runId = 0;
+    async function run() {
       const k = 520; if (!prevData) prevData = getPx(im, k);
-      const op = options(); op.speckle = Math.max(0, Math.round(op.speckle * (prevData.W * prevData.H) / (1000 * 1000 * 0.75)));
-      const t0 = performance.now(), r = Tr.process(prevData.px, prevData.W, prevData.H, op);
-      res.innerHTML = Tr.toSvg(r); info.textContent = `Vorschau: ${r.layers.length} Farbflächen, ${Tr.countNodes(r)} Knoten (${Math.round(performance.now() - t0)} ms)`;
+      const my = ++runId, op = options(prevData.W, prevData.H), t0 = performance.now();
+      try {
+        const r = await Tr.vtResult(prevData.px, prevData.W, prevData.H, op);
+        if (my !== runId) return;
+        res.innerHTML = Tr.toSvg(r); info.textContent = `Vorschau: ${r.layers.length} Farbflächen, ${Tr.countNodes(r)} Knoten (${Math.round(performance.now() - t0)} ms)`;
+      } catch (e) { if (e.message !== 'abgebrochen') info.textContent = 'Fehler: ' + e.message; }
     }
     const setSl = (el, v, val, fmt) => { el.value = val; v.textContent = fmt ? fmt(val) : val; };
     const applyPre = () => { const p = PRE[ptype.value]; setSl(detail, dV, p[0]); setSl(smooth, smV, p[1]); setSl(colors, colV, p[2]); sched(); };
@@ -468,12 +553,14 @@
         SD.toast('Vektorisiere … 0 %');
         setTimeout(async () => {
           try {
-            const op = options(), d = getPx(im, side()); op.speckle = Math.max(0, Math.round(op.speckle * (d.W * d.H) / (1000 * 1000 * 0.75)));
-            let r = await Tr.processAsync(d.px, d.W, d.H, op, p => SD.toast('Vektorisiere … ' + Math.round(p * 100) + ' %'));
-            const BUDGET = 110000, nn = Tr.countNodes(r);
+            const d = getPx(im, side()); let op = options(d.W, d.H);
+            SD.toast('Vektorisiere … (kann bei hoher Qualität bis zu einer halben Minute dauern)');
+            let r = await Tr.vtResult(d.px, d.W, d.H, op);
+            const BUDGET = 150000, nn = Tr.countNodes(r);
             if (nn > BUDGET) {   // zu viele Knoten würden das Programm ausbremsen: gröber vereinfachen und noch einmal rechnen
-              op.epsMul = Math.min(1.8, Math.pow(nn / BUDGET, 0.8)); op.simple = true;
-              r = await Tr.processAsync(d.px, d.W, d.H, op, p => SD.toast('Vereinfache (' + nn + ' Knoten waren zu viele) … ' + Math.round(p * 100) + ' %'));
+              op.vt.simplify *= Math.min(2.5, Math.pow(nn / BUDGET, 0.8)); op.vt.filterSpeckle = Math.round(op.vt.filterSpeckle * 1.5) + 2;
+              SD.toast('Vereinfache (' + nn + ' Knoten waren zu viel) …');
+              r = await Tr.vtResult(d.px, d.W, d.H, op);
             }
             if (!r.layers.length) { SD.toast('Es wurde nichts erkannt.'); return; }
             const objs = Tr.toObjects(r, o), D = SD.cur(), pg = SD.page();
