@@ -71,7 +71,7 @@
     }
     let pre = null;
     if (opt.presets) {      // Vorauswahl-Liste (wie CorelDRAW-Liniendicke)
-      pre = h('button', { class: 'arr', type: 'button', tabindex: -1, title: 'Vorauswahl', style: 'width:16px;margin-left:2px;border:1px solid var(--bd,#aaa);background:#fff;cursor:pointer;font-size:9px' }, '▾');
+      pre = h('button', { class: 'arr', type: 'button', tabindex: -1, title: 'Vorauswahl', style: 'width:18px;height:22px;margin-left:-1px;padding:0;border:1px solid #8a8a8a;border-left:0;background:#fff;cursor:pointer;font-size:10px;vertical-align:middle' }, '▼');
       pre.addEventListener('pointerdown', e => {
         e.preventDefault(); e.stopPropagation();
         const old = document.getElementById('sd-preset-pop'); if (old) { old.remove(); return; }
@@ -88,7 +88,7 @@
         document.body.append(pop); window.addEventListener('pointerdown', away, true); window.addEventListener('keydown', esc, true);
       });
     }
-    return h('span', { class: 'pf' }, opt.label ? h('span', { class: 'pl' }, opt.label) : null, h('span', { class: 'spin' }, inp, h('span', { class: 'arrs' }, arrow(1, '▲'), arrow(-1, '▼'))), pre, opt.unit ? h('span', { class: 'pu' }, opt.unit) : null, slide);
+    return h('span', { class: 'pf' }, opt.label ? h('span', { class: 'pl' }, opt.label) : null, h('span', { class: 'spin' }, inp, opt.presets ? null : h('span', { class: 'arrs' }, arrow(1, '▲'), arrow(-1, '▼'))), pre, opt.unit ? h('span', { class: 'pu' }, opt.unit) : null, slide);
   }
   function sel(label, options, get, set, opt) {
     opt = opt || {};
