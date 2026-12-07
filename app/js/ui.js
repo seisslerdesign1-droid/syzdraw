@@ -267,7 +267,8 @@
     if (S.palEdit[S.palSet + '/' + m]) return U.clone(S.palEdit[S.palSet + '/' + m]);
     const mk = rgb => m === 'rgb' ? U.rgb(...rgb) : U.cmyk(...U.rgbToCmyk(...rgb));
     for (let k = 100; k >= 0; k -= (S.palSet === 'grau' ? 4 : 10)) arr.push(U.cmyk(0, 0, 0, k));
-    PSETS[S.palSet][1].forEach(c => arr.push(mk(hx(c))));
+    const PURE = { 'FFE600': [0, 0, 100, 0], '00AEEF': [100, 0, 0, 0], 'E6007E': [0, 100, 0, 0] };   // reines Y, C, M
+    PSETS[S.palSet][1].forEach(c => arr.push(PURE[c] ? (m === 'rgb' ? U.toMode(U.cmyk(...PURE[c]), 'rgb') : U.cmyk(...PURE[c])) : mk(hx(c))));
     if (m === 'rgb') return arr.map(c => c.m === 'rgb' ? c : U.toMode(c, 'rgb'));
     return arr;
   }
