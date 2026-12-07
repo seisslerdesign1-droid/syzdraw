@@ -203,12 +203,22 @@
     const m = K.length, Q = K.map(i => D[i]);
     if (m < 3) return null;
     const segL = Q.map((p, j) => len(sub(Q[(j + 1) % m], p)));
-    const longL = Math.max(6, o.longLen), th = o.cornerDeg * Math.PI / 180, corner = new Array(m).fill(false);
+    const th = o.cornerDeg * Math.PI / 180, corner = new Array(m).fill(false);
+    // Ist ein Abschnitt zwischen zwei Polygonpunkten wirklich gerade (kaum Abweichung von der Sehne)?
+    const straight = new Array(m).fill(false);
     for (let j = 0; j < m; j++) {
-      const a = sub(Q[j], Q[(j - 1 + m) % m]), b = sub(Q[(j + 1) % m], Q[j]); if (len(a) < 1e-6 || len(b) < 1e-6) { corner[j] = true; continue; }
-      const ang = Math.acos(Math.max(-1, Math.min(1, dot(nrm(a), nrm(b)))));
-      const pl = segL[(j - 1 + m) % m], nl = segL[j];
-      if (ang > th || (pl >= longL && nl >= longL && ang > 0.3) || ((pl >= longL * 2 || nl >= longL * 2) && ang > 0.6)) corner[j] = true;
+      const A = Q[j], B = Q[(j + 1) % m], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1; let md = 0, i = K[j]; const ie = K[(j + 1) % m];
+      let cntI = 0; const nI = ((ie - i + N) % N), trim = Math.min(5, nI >> 2); for (i = (i + 1) % N; i !== ie; i = (i + 1) % N) { cntI++; if (cntI <= trim || cntI > nI - trim) continue; const d = Math.abs((D[i][0] - A[0]) * dy - (D[i][1] - A[1]) * dx) / L; if (d > md) md = d; }
+      straight[j] = md <= Math.max(1.2, 0.5 * o.rdpEps) && L >= 3;
+    }
+    const kk = Math.max(6, Math.round(o.longLen * 1.6));                 // Messabstand für den Richtungswechsel
+    const angAt = (i0, k) => { const a = sub(D[i0], D[(i0 - k + N * 4) % N]), b = sub(D[(i0 + k) % N], D[i0]); if (len(a) < 1e-6 || len(b) < 1e-6) return 3; return Math.acos(Math.max(-1, Math.min(1, dot(nrm(a), nrm(b))))); };
+    const kA = Math.max(3, Math.round(kk * 0.4));
+    for (let j = 0; j < m; j++) {
+      const i0 = K[j], ang = angAt(i0, kk), ang1 = angAt(i0, kA);
+      const LL = Math.max(12, o.longLen * 2.5), sp = straight[(j - 1 + m) % m] && segL[(j - 1 + m) % m] >= LL, sn = straight[j] && segL[j] >= LL;
+      const sharp = ang1 >= 0.65 * ang;                       // Winkel wächst nicht mit dem Messabstand -> echte Ecke, sonst Kurve
+      if ((sharp && (ang > th || ang > 1.2)) || (sp && sn && ang > 0.22) || ((sp || sn) && ang > 0.9 && sharp)) corner[j] = true;
     }
     // fast waagerechte / senkrechte gerade Kanten exakt ausrichten
     for (let j = 0; j < m; j++) {
@@ -216,6 +226,7 @@
       if (Math.abs(dy) <= 0.06 * L) { const y = (A[1] + B[1]) / 2; Q[j] = [A[0], y]; Q[k] = [B[0], y]; }
       else if (Math.abs(dx) <= 0.06 * L) { const x = (A[0] + B[0]) / 2; Q[j] = [x, A[1]]; Q[k] = [x, B[1]]; }
     }
+    if (o.dbg) console.log('DBG ' + Q.map((q, j) => Math.round(q[0]) + ',' + Math.round(q[1]) + (corner[j] ? 'C' : '') + (straight[j] ? 's' : '')).join(' '));
     let cidx = []; for (let j = 0; j < m; j++) if (corner[j]) cidx.push(j);
     if (cidx.length === 1) { corner[(cidx[0] + (m >> 1)) % m] = true; cidx = []; for (let j = 0; j < m; j++) if (corner[j]) cidx.push(j); }
     const beziers = [];
@@ -223,13 +234,16 @@
       const hi = N >> 1, tg = i => nrm(sub(S[(i + 1) % N], S[(i - 1 + N) % N]));
       const runA = [], runB = []; for (let i = 0; i <= hi; i++) runA.push(S[i]); for (let i = hi; i <= N; i++) runB.push(S[i % N]);
       const t0 = tg(0), t1 = tg(hi);
-      [[runA, t0, mul(t1, -1)], [runB, t1, mul(t0, -1)]].forEach(([r, ta, tb]) => { const R = rdp(r, o.rdpEps * 0.8); if (R.length < 2) return; fitCubic(R, 0, R.length - 1, ta, tb, o.err, beziers, 0); });
+      [[runA, t0, mul(t1, -1)], [runB, t1, mul(t0, -1)]].forEach(([r, ta, tb]) => { const R = r.length > 600 ? r.filter((_, q) => q % 2 === 0 || q === r.length - 1) : r; if (R.length < 2) return; fitCubic(R, 0, R.length - 1, ta, tb, o.err, beziers, 0); });
     } else {
       for (let c = 0; c < cidx.length; c++) {
         const ja = cidx[c], jb = cidx[(c + 1) % cidx.length], gap = (jb - ja + m) % m || m;
-        if (gap === 1) { beziers.push([Q[ja], Q[ja], Q[jb], Q[jb]]); continue; }
+        if (gap === 1 && straight[ja]) { beziers.push([Q[ja], Q[ja], Q[jb], Q[jb]]); continue; }
         const ia = K[ja], ib = K[jb], run = []; let i = ia; run.push(Q[ja]); i = (i + 1) % N; while (i !== ib) { run.push(S[i]); i = (i + 1) % N; } run.push(Q[jb]);
-        const R = rdp(run, o.rdpEps * 0.8);
+        { const A = run[0], B = run[run.length - 1], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1, tr = Math.min(6, run.length >> 2); let md = 0;
+          for (let q = tr; q < run.length - tr; q++) { const d = Math.abs((run[q][0] - A[0]) * dy - (run[q][1] - A[1]) * dx) / L; if (d > md) md = d; }
+          if (md <= Math.max(1.2, 0.5 * o.rdpEps)) { beziers.push([A, A, B, B]); continue; } }
+        const R = run.length > 600 ? run.filter((_, q) => q % 2 === 0 || q === run.length - 1) : run;
         if (R.length === 2) { beziers.push([R[0], R[0], R[1], R[1]]); continue; }
         beziers.push(...fitRun(R, o.err));
       }
@@ -294,7 +308,7 @@
     const order = []; for (let k = 0; k < nP; k++) if (area[k] > 0) order.push(k);
     order.sort((a, b) => area[b] - area[a]);
     const rank = new Int16Array(256).fill(-1); order.forEach((k, i) => { rank[k] = i; });
-    const sm = opts.smooth == null ? 4 : opts.smooth, params = { longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: (1.0 + sm * 0.2) * Math.max(1, Math.max(W, H) / 700), err: (1 + sm * 0.5) * Math.max(1, Math.max(W, H) / 700) };
+    const sm = opts.smooth == null ? 4 : opts.smooth, params = { dbg: opts.dbg, longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: (1.0 + sm * 0.2) * Math.max(1, Math.max(W, H) / 700), err: ((0.8 + sm * 0.1) * Math.max(1, Math.max(W, H) / 700)) ** 2 };
     const layers = [], mask = new Uint8Array(N);
     order.forEach((lab, ri) => {
       if (opts.dropBg && ri === 0 && order.length > 1) return;
