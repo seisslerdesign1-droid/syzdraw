@@ -33,6 +33,18 @@
       const o = (((i0[0] + dr) * N + i0[1] + dg) * N + i0[2] + db) * 4;
       for (let j = 0; j < 4; j++) out[j] += w * B2A[o + j];
     }
-    return out.map(v => Math.min(100, Math.max(0, Math.round(v / 255 * 100))));
+    let cmy = [out[0], out[1], out[2]].map(v => v / 255 * 100); const k = out[3] / 255 * 100, tgt = [r, g, b];
+    /* Verfeinern: nächstliegende druckbare Farbe (bei Farben außerhalb des CMYK-Umfangs die kräftigste mögliche) */
+    const errOf = a => { const q = cmykToRgbF(a[0], a[1], a[2], k); return (q[0] - tgt[0]) ** 2 + (q[1] - tgt[1]) ** 2 + (q[2] - tgt[2]) ** 2; };
+    let e0 = errOf(cmy), step = 6;
+    for (let it = 0; it < 40 && e0 > 0.5; it++) {
+      let improved = false;
+      for (let ch = 0; ch < 3; ch++) for (const dir of [1, -1]) {
+        const t = cmy.slice(); t[ch] = Math.min(100, Math.max(0, t[ch] + dir * step)); if (t[ch] === cmy[ch]) continue;
+        const e1 = errOf(t); if (e1 < e0) { cmy = t; e0 = e1; improved = true; }
+      }
+      if (!improved) { step /= 2; if (step < 0.4) break; }
+    }
+    return [cmy[0], cmy[1], cmy[2], k].map(v => Math.min(100, Math.max(0, Math.round(v))));
   };
 })();
