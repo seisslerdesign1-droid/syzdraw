@@ -9,11 +9,18 @@
   const nkey = (s, i) => s + ':' + i;
   const isNSel = (s, i) => N.sel.some(k => k.s === s && k.i === i);
 
+  const pathsIn = g => { const out = []; (function walk(l) { l.forEach(c => { if (c.type === 'group') walk(c.children); else if (c.type === 'path') out.push(c); }); })(g.children); return out; };
   function prepare() {
-    const sel = SD.selObjs();
-    N.obj = null;
+    const sel = SD.selObjs(), prevObj = N.obj;
+    N.obj = null; N.grp = null;
     if (sel.length !== 1) return null;
     const o = sel[0];
+    if (o.type === 'group') {                         // Gruppe: Knoten der enthaltenen Pfade bearbeiten
+      const ps = pathsIn(o); if (!ps.length) return null;
+      N.grp = o; if (prevObj && ps.includes(prevObj)) { N.obj = prevObj; return N.obj; }
+      N.obj = ps.reduce((a, b) => (b.nodes.length + (b.subs || []).reduce((x, s) => x + s.nodes.length, 0)) > (a.nodes.length + (a.subs || []).reduce((x, s) => x + s.nodes.length, 0)) ? b : a);
+      return N.obj;
+    }
     if (o.type !== 'shape' && o.type !== 'path') return null;
     N.obj = o; return o;
   }
@@ -32,13 +39,16 @@
     const dx = o.cx - o.w / 2, dy = o.cy - o.h / 2;
     M.subpaths(o).forEach(s => s.nodes.forEach(n => { n.x += dx; n.y += dy; if (n.i) n.i = [n.i[0] + dx, n.i[1] + dy]; if (n.o) n.o = [n.o[0] + dx, n.o[1] + dy]; }));
     M.normalizePath(o, true);
+    if (N.grp) M.syncGroup(N.grp);
   }
   const W = (o, x, y) => R.m2s(...M.toWorld(o, x, y));
   const subOf = (o, s) => M.subpaths(o)[s];
 
   SD.nodeOverlay = function () {
     if (S.tool !== 'node' || !N.obj) return '';
-    const o = N.obj; if (o.type !== 'path') {
+    const o = N.obj; let pre = '';
+    if (N.grp) pathsIn(N.grp).forEach(c => { if (c === o) return; M.subpaths(c).forEach(sp => sp.nodes.forEach(n => { const p = W(c, n.x, n.y); pre += `<rect x="${p[0] - 3}" y="${p[1] - 3}" width="6" height="6" fill="#fff" stroke="#888"/>`; })); });
+    if (o.type !== 'path') {
       // Formen: Eckpunkte anzeigen
       const ns = M.nodesOf(o); let s = '';
       ns.forEach(n => { const p = W(o, n.x, n.y); s += `<rect x="${p[0] - 3.5}" y="${p[1] - 3.5}" width="7" height="7" fill="#fff" stroke="#222"/>`; });
@@ -55,7 +65,7 @@
         s += `<rect x="${p[0] - 3.5}" y="${p[1] - 3.5}" width="7" height="7" fill="${sel ? '#2a6df0' : '#fff'}" stroke="#222"/>`;
       });
     });
-    return s;
+    return pre + s;
   };
 
   function bez(a, b, t) {
@@ -92,8 +102,18 @@
     start() { prepare(); N.sel = []; },
     down(e, p, sc) {
       let o = N.obj;
+      if (N.grp) {                                  // Knoten oder Kurve eines anderen Pfads der Gruppe getroffen? -> diesen bearbeiten
+        let pick = null;
+        for (const c of pathsIn(N.grp).reverse()) {
+          if (c === o) continue; let hitN = false;
+          M.subpaths(c).forEach(sp => sp.nodes.forEach(n => { const q = W(c, n.x, n.y); if (Math.hypot(q[0] - sc[0], q[1] - sc[1]) < 8) hitN = true; }));
+          if (hitN) { pick = c; break; }
+        }
+        const cur = o && o.type === 'path' ? (() => { let h = false; M.subpaths(o).forEach(sp => sp.nodes.forEach(n => { const q = W(o, n.x, n.y); if (Math.hypot(q[0] - sc[0], q[1] - sc[1]) < 8) h = true; })); const sg = segNear(o, p); return h || (sg && sg.d < px(6)); })() : false;
+        if (pick && !cur) { N.obj = pick; N.sel = []; o = pick; R.renderOverlay(); }
+      }
       const hitId = SD.hitTop(e);
-      const hitPrepared = o && hitId === o.id;
+      const hitPrepared = (o && hitId === o.id) || (N.grp && hitId === N.grp.id);
       // Griffe / Knoten des aktuellen Objekts
       if (o && o.type === 'path') {
         // Handles
