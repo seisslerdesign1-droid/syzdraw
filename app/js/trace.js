@@ -541,6 +541,7 @@
         e.preventDefault(); const r = pn.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
         const ns = Math.max(1, Math.min(60, view.s * (e.deltaY < 0 ? 1.25 : 0.8)));
         view.x = mx - (mx - view.x) * ns / view.s; view.y = my - (my - view.y) * ns / view.s; view.s = ns;
+        if (ns > 1.6 && !fullPrev.checked) { fullPrev.checked = true; SD.toast('Vorschau wird für die Detailansicht in voller Auflösung berechnet …'); sched(); }
         if (ns === 1) { view.x = 0; view.y = 0; }
         applyView();
       }, { passive: false });
@@ -570,10 +571,10 @@
         cornerThreshold: Math.round(+corner.value * 0.6), lengthThreshold: 4, spliceThreshold: 45,
         simplify: (0.25 + +smooth.value / 100) * up, pathPrecision: 2 } : {
         clustering: bw ? 'bw' : 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline',
-        filterSpeckle: Math.max(0, Math.round(Math.pow((100 - +detail.value) / 100, 1.5) * 55 * sc)),
+        filterSpeckle: Math.max(Math.round(2 * Math.max(0.6, sc)), Math.round(Math.pow((100 - +detail.value) / 100, 1.5) * 55 * sc)),
         colorPrecision: cp, layerDifference: Math.max(3, Math.min(24, Math.round(300 / c))),
         cornerThreshold: Math.round(+corner.value * 0.6), lengthThreshold: 4, spliceThreshold: 45,
-        simplify: Math.max(0.3, (0.5 + +smooth.value / 100 * 6) * Math.max(0.5, sc)), pathPrecision: 2 } };
+        simplify: Math.min(3.5, 0.5 + +smooth.value / 100 * 6) * Math.max(0.5, sc), pathPrecision: 2 } };
     };
     const sched = () => { clearTimeout(timer); info.textContent = 'Berechne …'; timer = setTimeout(run, 180); };
     let runId = 0;
@@ -607,11 +608,11 @@
             const d = getPx(im, side(), isFew()); let op = options(d.W, d.H);
             SD.toast('Vektorisiere … (kann bei hoher Qualität bis zu einer halben Minute dauern)');
             let r = await Tr.vtResult(d.px, d.W, d.H, op);
-            const BUDGET = 150000, nn = Tr.countNodes(r);
-            if (nn > BUDGET) {   // zu viele Knoten würden das Programm ausbremsen: gröber vereinfachen und noch einmal rechnen
-              op.vt.simplify *= Math.min(2.5, Math.pow(nn / BUDGET, 0.8)); op.vt.filterSpeckle = Math.round(op.vt.filterSpeckle * 1.5) + 2;
+            const BUDGET = 150000; let nn = Tr.countNodes(r), tries = 0;
+            while (nn > BUDGET && tries < 3) {   // zu viele Knoten würden das Programm ausbremsen: gröber vereinfachen und noch einmal rechnen
+              tries++; op.vt.simplify *= 1.5; op.vt.filterSpeckle = Math.round(op.vt.filterSpeckle * 1.6) + 2;
               SD.toast('Vereinfache (' + nn + ' Knoten waren zu viel) …');
-              r = await Tr.vtResult(d.px, d.W, d.H, op);
+              r = await Tr.vtResult(d.px, d.W, d.H, op); nn = Tr.countNodes(r);
             }
             if (!r.layers.length) { SD.toast('Es wurde nichts erkannt.'); return; }
             const objs = Tr.toObjects(r, o), D = SD.cur(), pg = SD.page();
