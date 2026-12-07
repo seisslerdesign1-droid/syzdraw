@@ -556,17 +556,19 @@
     const bindV = (el, v, fmt) => el.addEventListener('input', () => { v.textContent = fmt ? fmt(el.value) : el.value; sched(); });
     let timer = null, prevData = null;
     /* Reglerwerte (Corel-Skala 0–100) -> Parameter des Vektorisierers */
-    const side = () => Math.round(500 + (+detail.value) * 13);
+    const isFew = () => mode.value === 'bw' || +colors.value <= 80;
+    const side = () => { const nat = Math.max(im.naturalWidth, im.naturalHeight); return isFew() ? Math.round(Math.min(2400, Math.max(1600, nat * 2))) : Math.round(500 + (+detail.value) * 13); };
     const options = (W, H) => {
       const sc = Math.max(W, H) / 1672, c = +colors.value, bw = mode.value === 'bw';
       const cp = c <= 16 ? 5 : c <= 40 ? 6 : c <= 80 ? 7 : 8;
-      const few = bw || c <= 80;     // Logo, Clipart, Strichgrafik: gröbere Farbstufen, stärkere Glättung, kleine Zacken werden gefiltert
-      return { mode: mode.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, flat: null, vt: few ? {
-        clustering: bw ? 'bw' : 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline',
-        filterSpeckle: Math.max(0, Math.round(Math.pow((100 - +detail.value) / 100, 1.2) * 40 * sc)),
-        colorPrecision: c <= 16 ? 4 : c <= 40 ? 5 : 6, layerDifference: Math.max(12, Math.min(40, Math.round(700 / c))),
-        cornerThreshold: Math.round(+corner.value), lengthThreshold: 8, spliceThreshold: 45,
-        simplify: Math.min(4, (0.5 + +smooth.value / 100 * 8) * Math.max(0.7, sc)), pathPrecision: 2 } : {
+      const few = bw || c <= 80;     // Logo, Clipart, Strichgrafik: erst saubere Farbflächen bilden, dann mit VTracer nachzeichnen
+      const up = Math.max(1, Math.max(W, H) / Math.max(im.naturalWidth, im.naturalHeight));   // Vergrößerung gegenüber dem Original (Kanten werden dadurch genauer)
+      const spk = Math.max(3, Math.round(Math.pow((100 - +detail.value) / 100, 1.2) * 20));
+      const fl = few ? { mode: mode.value, auto: true, autoThr: 24 + (80 - c) * 0.35, colors: c, speckle: Math.round(spk * up), blur: Math.round(+edge.value / 33), pre: false, overlap: true } : null;
+      return { mode: mode.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, flat: fl, vt: few ? {
+        clustering: 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline', filterSpeckle: Math.round(2 * up), colorPrecision: 8, layerDifference: 0,
+        cornerThreshold: Math.round(+corner.value * 0.6), lengthThreshold: 4, spliceThreshold: 45,
+        simplify: (0.25 + +smooth.value / 100) * up, pathPrecision: 2 } : {
         clustering: bw ? 'bw' : 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline',
         filterSpeckle: Math.max(0, Math.round(Math.pow((100 - +detail.value) / 100, 1.5) * 55 * sc)),
         colorPrecision: cp, layerDifference: Math.max(3, Math.min(24, Math.round(300 / c))),
@@ -576,7 +578,7 @@
     const sched = () => { clearTimeout(timer); info.textContent = 'Berechne …'; timer = setTimeout(run, 180); };
     let runId = 0;
     async function run() {
-      const k = fullPrev.checked ? side() : 520; if (!prevData || prevData.k !== k) { prevData = getPx(im, k); prevData.k = k; }
+      const k = fullPrev.checked ? side() : 520; if (!prevData || prevData.k !== k) { prevData = getPx(im, k, isFew() && fullPrev.checked); prevData.k = k; }
       const my = ++runId, op = options(prevData.W, prevData.H), t0 = performance.now();
       try {
         const r = await Tr.vtResult(prevData.px, prevData.W, prevData.H, op);
@@ -602,7 +604,7 @@
         SD.toast('Vektorisiere … 0 %');
         setTimeout(async () => {
           try {
-            const d = getPx(im, side()); let op = options(d.W, d.H);
+            const d = getPx(im, side(), isFew()); let op = options(d.W, d.H);
             SD.toast('Vektorisiere … (kann bei hoher Qualität bis zu einer halben Minute dauern)');
             let r = await Tr.vtResult(d.px, d.W, d.H, op);
             const BUDGET = 150000, nn = Tr.countNodes(r);
