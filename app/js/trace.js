@@ -210,6 +210,12 @@
       const pl = segL[(j - 1 + m) % m], nl = segL[j];
       if (ang > th || (pl >= longL && nl >= longL && ang > 0.3) || ((pl >= longL * 2 || nl >= longL * 2) && ang > 0.6)) corner[j] = true;
     }
+    // fast waagerechte / senkrechte gerade Kanten exakt ausrichten
+    for (let j = 0; j < m; j++) {
+      const k = (j + 1) % m; if (!corner[j] || !corner[k]) continue; const A = Q[j], B = Q[k], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy); if (L < 4) continue;
+      if (Math.abs(dy) <= 0.06 * L) { const y = (A[1] + B[1]) / 2; Q[j] = [A[0], y]; Q[k] = [B[0], y]; }
+      else if (Math.abs(dx) <= 0.06 * L) { const x = (A[0] + B[0]) / 2; Q[j] = [x, A[1]]; Q[k] = [x, B[1]]; }
+    }
     let cidx = []; for (let j = 0; j < m; j++) if (corner[j]) cidx.push(j);
     if (cidx.length === 1) { corner[(cidx[0] + (m >> 1)) % m] = true; cidx = []; for (let j = 0; j < m; j++) if (corner[j]) cidx.push(j); }
     const beziers = [];
