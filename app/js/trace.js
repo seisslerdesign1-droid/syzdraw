@@ -277,14 +277,15 @@
     const K = rdpIdx(h1, o.eps).concat(rdpIdx(h2, o.eps).slice(1, -1).map(i => i + far));
     const m = K.length; if (m < 3) return null;
     const P = K.map(i => S[i]), seg = P.map((p, j) => Math.hypot(P[(j + 1) % m][0] - p[0], P[(j + 1) % m][1] - p[1]));
-    const th = o.cornerDeg * Math.PI / 180 * 0.9, nodes = [];
+    const th = o.cornerDeg * Math.PI / 180 * 0.6, nodes = [];
     for (let j = 0; j < m; j++) {
       const p = P[j], a = P[(j - 1 + m) % m], b = P[(j + 1) % m], sa = seg[(j - 1 + m) % m], sb = seg[j], nd = { x: p[0], y: p[1] };
       const ux = p[0] - a[0], uy = p[1] - a[1], vx = b[0] - p[0], vy = b[1] - p[1], lu = Math.hypot(ux, uy) || 1, lv = Math.hypot(vx, vy) || 1;
       const turn = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (lu * lv))));
       if (!(turn > th && sa >= 6 && sb >= 6)) {
         let tx = b[0] - a[0], ty = b[1] - a[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
-        nd.o = [p[0] + tx * sb / 3, p[1] + ty * sb / 3]; nd.i = [p[0] - tx * sa / 3, p[1] - ty * sa / 3];
+        const mn = Math.min(sa, sb), ho = Math.min(sb, 2.5 * mn) / 3, hi = Math.min(sa, 2.5 * mn) / 3;   // lange gerade Kanten dürfen keine riesigen Ausbeulungen erzeugen
+        nd.o = [p[0] + tx * ho, p[1] + ty * ho]; nd.i = [p[0] - tx * hi, p[1] - ty * hi];
       }
       nodes.push(nd);
     }
@@ -386,6 +387,7 @@
       for (const V of loops) { if (Math.abs(loopArea(V)) < Math.max(2, (opts.speckle | 0) * 0.5)) continue; const nodes = simple ? loopToNodesSimple(V, { eps: 1.7 * (opts.epsMul || 1) * Math.max(1, Math.max(W, H) / 700), sw: Math.max(2, Math.round(Math.max(W, H) / 280)), cornerDeg: params.cornerDeg }) : loopToNodes(V, params); if (nodes && nodes.length > 1) subs.push(nodes); }
       if (subs.length) layers.push({ col: pal[lab].map(Math.round), subs });
     }
+    { const cl = (v, m) => v < 0 ? 0 : v > m ? m : v; for (const l of layers) for (const sub of l.subs) for (const n of sub) { n.x = cl(n.x, W); n.y = cl(n.y, H); if (n.o) { n.o[0] = cl(n.o[0], W); n.o[1] = cl(n.o[1], H); } if (n.i) { n.i[0] = cl(n.i[0], W); n.i[1] = cl(n.i[1], H); } } }
     return { layers, W, H };
   }
   Tr.process = function (rgba, W, H, opts) { const g = procGen(rgba, W, H, opts); let r; do r = g.next(); while (!r.done); return r.value; };
