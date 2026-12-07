@@ -465,7 +465,19 @@
     const note = h('div', { class: 'note' }, '');
     const upd = () => { const v = fmt.value; all.disabled = onlySel.checked; dpi.disabled = v === 'svg'; bg.disabled = v === 'jpg' || v === 'pdf'; note.textContent = v === 'pdf' ? 'Hinweis: Formen, Kurven und Text bleiben im PDF Vektoren. Verläufe, Schatten, Transparenzverläufe und Bilder werden mit 300 dpi eingebettet.' : ''; };
     fmt.onchange = upd; onlySel.onchange = upd; upd();
-    SD.dialog({ title: 'Exportieren', width: 400, body: [row('Format', fmt), row('Auflösung', dpi), row('Weißer Hintergrund', bg), row(hasSel ? 'Nur Auswahl (' + SD.selObjs().length + ' Objekt' + (SD.selObjs().length > 1 ? 'e' : '') + ')' : 'Nur Auswahl', onlySel), row('Seiten', all), note], buttons: [{ label: 'Abbrechen' }, { label: 'Exportieren', primary: true, onclick: () => { SD.IO.exportDoc(fmt.value, { dpi: +dpi.value, bg: bg.checked, all: all.value === 'all', sel: onlySel.checked }); } }] });
+    const D0 = SD.cur(), nameIn = h('input', { type: 'text', value: (D0.file || D0.doc.name || 'Unbenannt').replace(/\.(sdr|txt)$/gi, ''), style: 'width:100%' });
+    const MIMES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', pdf: 'application/pdf' };
+    SD.dialog({ title: 'Exportieren', width: 400, body: [row('Dateiname', nameIn), row('Format', fmt), row('Auflösung', dpi), row('Weißer Hintergrund', bg), row(hasSel ? 'Nur Auswahl (' + SD.selObjs().length + ' Objekt' + (SD.selObjs().length > 1 ? 'e' : '') + ')' : 'Nur Auswahl', onlySel), row('Seiten', all), note], buttons: [{ label: 'Abbrechen' }, { label: 'Exportieren…', primary: true, onclick: async () => {
+      const f = fmt.value, name = (nameIn.value || 'Unbenannt').trim().replace(/[\\/:*?"<>|]+/g, '-').replace(new RegExp('\\.' + f + '$', 'i'), '') || 'Unbenannt';
+      const opts = { dpi: +dpi.value, bg: bg.checked, all: all.value === 'all' && !onlySel.checked, sel: onlySel.checked, name };
+      /* Speicherort wählen: der Dialog muss direkt im Klick geöffnet werden (vor jeder Wartezeit) */
+      const single = !opts.all || SD.doc().pages.length < 2;
+      if (single && window.showSaveFilePicker && !(SD.native && SD.native.save) && !(window.claude && window.claude.use)) {
+        try { opts.handle = await window.showSaveFilePicker({ suggestedName: name + '.' + f, types: [{ description: f.toUpperCase(), accept: { [MIMES[f]]: ['.' + f] } }] }); }
+        catch (e) { if (e && e.name === 'AbortError') return false; }
+      }
+      SD.IO.exportDoc(f, opts);
+    } }] });
   };
   A['file.pdf'] = () => A['file.export']('pdf');
   A['file.print'] = () => {

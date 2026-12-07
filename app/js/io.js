@@ -159,7 +159,7 @@
     return out;
   }
   IO.exportDoc = async function (fmt, opts) {
-    const D = SD.cur(), doc = D.doc; let base = (D.file || doc.name).replace(/\.(sdr|txt)$/gi, '');
+    const D = SD.cur(), doc = D.doc; let base = opts.name || (D.file || doc.name).replace(/\.(sdr|txt)$/gi, '');
     let pages = opts.all ? doc.pages : [doc.pages[doc.cur]];
     let base2 = base;
     if (opts.sel) { /* nur die markierten Objekte, zugeschnitten auf ihren Umfang */
@@ -175,16 +175,16 @@
     const multi = pages.length > 1;
     try {
       if (fmt === 'svg') {
-        for (let i = 0; i < pages.length; i++) await IO.saveBlob(base + (multi ? '-' + (i + 1) : '') + '.svg', new Blob([R.svgDoc(doc, pages[i], { bg: opts.bg })], { type: 'image/svg+xml' }), { desc: 'SVG', picker: false });
+        for (let i = 0; i < pages.length; i++) await IO.saveBlob(base + (multi ? '-' + (i + 1) : '') + '.svg', new Blob([R.svgDoc(doc, pages[i], { bg: opts.bg })], { type: 'image/svg+xml' }), { desc: 'SVG', handle: !multi ? opts.handle : null });
       } else if (fmt === 'png' || fmt === 'jpg' || fmt === 'webp') {
         const type = fmt === 'png' ? 'image/png' : fmt === 'jpg' ? 'image/jpeg' : 'image/webp';
         for (let i = 0; i < pages.length; i++) {
           const cv = await IO.renderCanvas(doc, pages[i], opts.dpi, fmt === 'jpg' ? true : opts.bg);
           const blob = await toBlob(cv, type, 0.93);
-          await IO.saveBlob(base + (multi ? '-' + (i + 1) : '') + '.' + fmt, blob, { desc: fmt.toUpperCase(), picker: false });
+          await IO.saveBlob(base + (multi ? '-' + (i + 1) : '') + '.' + fmt, blob, { desc: fmt.toUpperCase(), handle: !multi ? opts.handle : null });
         }
       } else if (fmt === 'pdf') {
-        await IO.saveBlob(base + '.pdf', new Blob([await IO.vectorPdf(doc, pages)], { type: 'application/pdf' }), { desc: 'PDF', picker: false });
+        await IO.saveBlob(base + '.pdf', new Blob([await IO.vectorPdf(doc, pages)], { type: 'application/pdf' }), { desc: 'PDF', handle: opts.handle || null });
       }
     } catch (e) { console.error(e); SD.toast('Export fehlgeschlagen: ' + e.message); }
   };
