@@ -382,8 +382,9 @@
           o.fill = { t: 'solid', col: tfill }; o.stroke = { col: null, w: 0.2, dash: 'solid', cap: 'butt', join: 'miter' };
           R.syncText(o);
           const p = T(0, 0), sz = size * U.PT_MM;
-          o.cx = p[0] + o.w / 2; o.cy = p[1] - sz * 0.82 + o.h / 2;
-          const ang = Math.atan2(-m[3], m[0]) * 180 / Math.PI; if (Math.abs(ang) > 0.01) { o.rot = ang; }
+          const ang = Math.atan2(-m[3], m[0]) * 180 / Math.PI, dx = o.w / 2, dy = -sz * 0.82 + o.h / 2;
+          if (Math.abs(ang) > 0.01) { o.rot = ang; const a = ang * Math.PI / 180; o.cx = p[0] + dx * Math.cos(a) - dy * Math.sin(a); o.cy = p[1] + dx * Math.sin(a) + dy * Math.cos(a); }   // Mittelpunkt um den Textanfang mitdrehen
+          else { o.cx = p[0] + dx; o.cy = p[1] + dy; }
           return o;
         }
       }
