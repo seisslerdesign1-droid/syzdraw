@@ -1,0 +1,38 @@
+name: VTracer WASM bauen
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/vtracer-wasm.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: VTracer holen
+        run: git clone --depth 1 https://github.com/visioncortex/vtracer /tmp/vtracer
+      - name: Rust + wasm-pack
+        run: |
+          rustup update stable
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-pack --locked
+      - name: Bauen (Browser)
+        working-directory: /tmp/vtracer/nodejs
+        run: wasm-pack build --release --target web --out-dir pkg-web
+      - name: In Repo legen
+        run: |
+          mkdir -p vendor/vtracer
+          cp /tmp/vtracer/nodejs/pkg-web/vtracer_wasm.js vendor/vtracer/
+          cp /tmp/vtracer/nodejs/pkg-web/vtracer_wasm_bg.wasm vendor/vtracer/
+          cp /tmp/vtracer/LICENSE vendor/vtracer/LICENSE-vtracer
+          git -C /tmp/vtracer rev-parse HEAD > vendor/vtracer/VERSION.txt
+          ls -la vendor/vtracer
+      - name: Commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add vendor/vtracer
+          git commit -m "VTracer WASM gebaut [skip ci]" || echo "nichts zu committen"
+          git push
