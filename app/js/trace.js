@@ -510,9 +510,12 @@
     const autoType = () => {
       const k = Math.min(1, 220 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * k)), hh = Math.max(1, Math.round(im.naturalHeight * k)), cv = document.createElement('canvas'); cv.width = w; cv.height = hh;
       const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, hh); const d = cx.getImageData(0, 0, w, hh).data, bins = {}; let n = 0;
-      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; const key = ((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4); bins[key] = (bins[key] || 0) + 1; n++; }
-      const nC = Object.values(bins).filter(v => v >= n * 0.003).length;
-      return nC <= 6 ? 'Logo' : nC <= 14 ? 'Clipart' : nC <= 40 ? 'Bild niedriger Qualität' : 'Bild hoher Qualität';
+      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; const key = ((d[i] >> 5) << 6) | ((d[i + 1] >> 5) << 3) | (d[i + 2] >> 5); bins[key] = (bins[key] || 0) + 1; n++; }
+      /* wie viele Hauptfarben braucht man, um 95 % der Fläche abzudecken? (Kantenmischfarben und Rauschen zählen kaum) */
+      const cnt = Object.entries(bins).sort((a, b) => b[1] - a[1]); let acc = 0, need = 0, gray = true;
+      for (const [key, v] of cnt) { acc += v; need++; const r = key >> 6 & 7, g = key >> 3 & 7, b = key & 7; if (Math.max(r, g, b) - Math.min(r, g, b) > 1) gray = false; if (acc >= n * 0.95) break; }
+      autoType.info = need + ' Hauptfarben';
+      return need <= 2 && gray ? 'Strichgrafik' : need <= 5 ? 'Logo' : need <= 12 ? 'Clipart' : need <= 40 ? 'Bild niedriger Qualität' : 'Bild hoher Qualität';
     };
     const autoT = autoType();
     const ptype = h('select', {}, Object.keys(PRE).map(k => h('option', { value: k, selected: k === autoT }, k)));
@@ -525,7 +528,7 @@
     const corner = sli(20, 180, 100), coV = h('span', { class: 'pu' }, '100°');
     const dropBg = h('input', { type: 'checkbox' }), overlap = h('input', { type: 'checkbox', checked: true }), del = h('input', { type: 'checkbox', checked: true });
     const fullPrev = h('input', { type: 'checkbox', checked: autoT !== 'Bild hoher Qualität' && autoT !== 'Detailliertes Logo' });
-    const info = h('div', { class: 'pu', style: 'margin-top:6px;min-height:18px' }, 'Bildtyp automatisch erkannt: ' + autoT + '  |  Zoom: Mausrad, verschieben: ziehen, zurücksetzen: Doppelklick');
+    const info = h('div', { class: 'pu', style: 'margin-top:6px;min-height:18px' }, 'Bildtyp automatisch erkannt: ' + autoT + ' (' + autoType.info + ')' + '  |  Zoom: Mausrad, verschieben: ziehen, zurücksetzen: Doppelklick');
     /* Vorschau mit Zoom (Mausrad), Verschieben (Ziehen) und Zurücksetzen (Doppelklick) - beide Seiten laufen synchron */
     const PH = 360, pane = (inner) => h('div', { style: 'flex:1;height:' + PH + 'px;border:1px solid #bbb;' + 'background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px' + ';overflow:hidden;position:relative;cursor:grab' }, inner);
     const oInner = h('div', { style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transform-origin:0 0' }, h('img', { src: url, draggable: false, style: 'max-width:100%;max-height:100%' }));
@@ -562,7 +565,7 @@
         clustering: bw ? 'bw' : 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline',
         filterSpeckle: Math.max(0, Math.round(Math.pow((100 - +detail.value) / 100, 1.2) * 40 * sc)),
         colorPrecision: c <= 16 ? 4 : c <= 40 ? 5 : 6, layerDifference: Math.max(12, Math.min(40, Math.round(700 / c))),
-        cornerThreshold: Math.round(+corner.value * 0.75), lengthThreshold: 8, spliceThreshold: 45,
+        cornerThreshold: Math.round(+corner.value), lengthThreshold: 8, spliceThreshold: 45,
         simplify: Math.min(4, (0.5 + +smooth.value / 100 * 8) * Math.max(0.7, sc)), pathPrecision: 2 } : {
         clustering: bw ? 'bw' : 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline',
         filterSpeckle: Math.max(0, Math.round(Math.pow((100 - +detail.value) / 100, 1.5) * 55 * sc)),
