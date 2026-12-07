@@ -264,6 +264,23 @@
   }
   function loopArea(V) { let a = 0; for (let i = 0, n = V.length; i < n; i++) { const p = V[i], q = V[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
 
+  /* Mehrheitsfilter auf der Farbflächen-Karte: glättet das Rauschen an Verlaufsgrenzen (viele Farben) */
+  function modeFilter(L, W, H, passes) {
+    let A = L, B = new Uint8Array(L.length); const cnt = new Uint16Array(256), nb = new Uint8Array(9);
+    for (let p = 0; p < passes; p++) {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x, c0 = A[i]; if (c0 === 255) { B[i] = 255; continue; }
+        let n = 0;
+        for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; const v = A[yy * W + xx]; if (v === 255) continue; if (cnt[v]++ === 0) nb[n++] = v; } }
+        let best = c0, bc = cnt[c0];
+        for (let k = 0; k < n; k++) { const v = nb[k]; if (cnt[v] > bc) { bc = cnt[v]; best = v; } }
+        for (let k = 0; k < n; k++) cnt[nb[k]] = 0;
+        B[i] = best;
+      }
+      const t = A; A = B; B = t;
+    }
+    if (A !== L) L.set(A);
+  }
   /* ---------- Hauptfunktion ---------- */
   /* rgba: Uint8ClampedArray, opts: {mode:'color'|'gray'|'bw', colors, speckle, smooth(0-10), corner(Grad), blur(0-3), dropBg, overlap} */
   Tr.process = function (rgba, W, H, opts) {
@@ -277,7 +294,7 @@
       const stepS = Math.max(1, Math.floor(N / 30000)), S = [];
       for (let i = 0; i < N; i += stepS) if (px[i * 4 + 3] >= 128) S.push([px[i * 4], px[i * 4 + 1], px[i * 4 + 2]]);
       if (!S.length) return { layers: [], W, H };
-      pal = kmeans(S, medianCut(S, opts.auto ? 16 : Math.max(2, opts.colors | 0)), 4);
+      pal = kmeans(S, medianCut(S, opts.auto ? 16 : Math.min(250, Math.max(2, opts.colors | 0))), 4);
       if (opts.auto) {                                   // ähnliche Farben und winzige Anteile zusammenfassen
         let cnt = kmeans.cnt.slice(), tot = cnt.reduce((a, b) => a + b, 0);
         const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -304,18 +321,19 @@
       const cntA = new Float64Array(256); let opq = 0; for (let i = 0; i < N; i++) if (L[i] !== 255) { cntA[L[i]]++; opq++; }
       const edgeA = new Float64Array(256);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = L[i]; if (l === 255) continue; if ((x > 0 && L[i - 1] !== l) || (x < W - 1 && L[i + 1] !== l) || (y > 0 && L[i - W] !== l) || (y < H - 1 && L[i + W] !== l)) edgeA[l]++; }
-      const keep = []; for (let k = 0; k < nP; k++) if (cntA[k] >= opq * 0.005 && !(cntA[k] < opq * 0.06 && edgeA[k] > cntA[k] * (opts.auto ? 0.55 : 0.8))) keep.push(k);
+      const fs = Math.min(1, 16 / nP); const keep = []; for (let k = 0; k < nP; k++) if (cntA[k] >= opq * 0.005 * fs * fs && !(cntA[k] < opq * 0.06 * fs && edgeA[k] > cntA[k] * (opts.auto ? 0.55 : 0.8))) keep.push(k);
       if (keep.length >= 2 && keep.length < nP) {
         const map = new Uint8Array(256); for (let k = 0; k < nP; k++) { let bi = k, bd = 1e18; if (keep.includes(k)) { map[k] = k; continue; } for (const q of keep) { const d = (pal[k][0] - pal[q][0]) ** 2 * 2 + (pal[k][1] - pal[q][1]) ** 2 * 4 + (pal[k][2] - pal[q][2]) ** 2 * 3; if (d < bd) { bd = d; bi = q; } } map[k] = bi; }
         for (let i = 0; i < N; i++) if (L[i] !== 255) L[i] = map[L[i]];
       }
     }
+    { const mp = opts.modePasses != null ? opts.modePasses : (nP > 24 ? 1 : 0); if (mp > 0 && mode !== 'bw') modeFilter(L, W, H, mp); }
     removeSpeckles(L, W, H, opts.speckle | 0, true); removeSpeckles(L, W, H, opts.speckle | 0, true);
     const area = new Float64Array(256); for (let i = 0; i < N; i++) area[L[i]]++;
     const order = []; for (let k = 0; k < nP; k++) if (area[k] > 0) order.push(k);
     order.sort((a, b) => area[b] - area[a]);
     const rank = new Int16Array(256).fill(-1); order.forEach((k, i) => { rank[k] = i; });
-    const sm = opts.smooth == null ? 4 : opts.smooth, params = { dbg: opts.dbg, longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: (1.0 + sm * 0.2) * Math.max(1, Math.max(W, H) / 700), err: ((0.4 * (1.1 + sm * 0.12)) * Math.max(1, Math.max(W, H) / 700)) ** 2 };
+    const sm = opts.smooth == null ? 4 : opts.smooth, hf = nP > 40 ? 1 + Math.min(0.7, (nP - 40) / 200) : 1, params = { dbg: opts.dbg, longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: (1.0 + sm * 0.2) * hf * Math.max(1, Math.max(W, H) / 700), err: ((0.4 * (1.1 + sm * 0.12)) * hf * Math.max(1, Math.max(W, H) / 700)) ** 2 };
     const layers = [], mask = new Uint8Array(N);
     order.forEach((lab, ri) => {
       if (opts.dropBg && ri === 0 && order.length > 1) return;
@@ -353,21 +371,26 @@
   Tr.dialog = async function () {
     const o = SD.selObjs().find(x => x.type === 'image'); if (!o) { SD.toast('Bitte zuerst ein Bitmap auswählen.'); return; }
     const url = SD.doc().assets[o.asset], im = await loadImg(url); if (!im) { SD.toast('Bild konnte nicht gelesen werden.'); return; }
-    const mode = h('select', {}, [['color', 'Farbe'], ['gray', 'Graustufen'], ['bw', 'Schwarzweiß']].map(a => h('option', { value: a[0] }, a[1])));
-    const colors = h('input', { type: 'range', min: 2, max: 48, value: 12, disabled: true }), colV = h('span', { class: 'pu' }, '12'), auto = h('input', { type: 'checkbox', checked: true });
-    const detail = h('select', {}, [['600', 'Niedrig'], ['1000', 'Mittel'], ['1600', 'Hoch']].map(a => h('option', { value: a[0], selected: a[0] === '1000' }, a[1])));
-    const speckle = h('input', { type: 'range', min: 0, max: 60, value: 8 }), spV = h('span', { class: 'pu' }, '8');
-    const smooth = h('input', { type: 'range', min: 0, max: 10, value: 8 }), smV = h('span', { class: 'pu' }, '8');
-    const corner = h('input', { type: 'range', min: 20, max: 180, value: 100 }), coV = h('span', { class: 'pu' }, '100°');
-    const blur = h('input', { type: 'range', min: 0, max: 3, value: 0 }), blV = h('span', { class: 'pu' }, '0');
+    const mode = h('select', {}, [['color', 'Farbe'], ['gray', 'Graustufen'], ['bw', 'Schwarzweiß (Strichgrafik)']].map(a => h('option', { value: a[0] }, a[1])));
+    /* Bildtypen wie in CorelDRAW PowerTRACE: Detail / Glättung / Farbanzahl */
+    const PRE = { 'Strichgrafik': [80, 25, 32], 'Logo': [60, 25, 28], 'Detailliertes Logo': [70, 25, 130], 'Clipart': [85, 25, 30], 'Bild niedriger Qualität': [58, 25, 46], 'Bild hoher Qualität': [77, 25, 201] };
+    const ptype = h('select', {}, Object.keys(PRE).map(k => h('option', { value: k, selected: k === 'Clipart' }, k)));
+    const sli = (min, max, val) => h('input', { type: 'range', min, max, value: val });
+    const detail = sli(0, 100, 85), dV = h('span', { class: 'pu' }, '85');
+    const smooth = sli(0, 100, 25), smV = h('span', { class: 'pu' }, '25');
+    const edge = sli(0, 100, 0), edV = h('span', { class: 'pu' }, '0');
+    const colors = sli(2, 250, 30), colV = h('span', { class: 'pu' }, '30');
+    const corner = sli(20, 180, 100), coV = h('span', { class: 'pu' }, '100°');
     const dropBg = h('input', { type: 'checkbox' }), overlap = h('input', { type: 'checkbox', checked: true }), del = h('input', { type: 'checkbox', checked: true });
     const info = h('div', { class: 'pu', style: 'margin-top:6px;min-height:18px' }, '');
     const orig = h('div', { style: 'flex:1;height:300px;border:1px solid #bbb;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;display:flex;align-items:center;justify-content:center;overflow:hidden' }, h('img', { src: url, style: 'max-width:100%;max-height:100%' }));
     const res = h('div', { style: 'flex:1;height:300px;border:1px solid #bbb;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;overflow:hidden' });
     const sl = (el, v) => h('span', { style: 'display:flex;align-items:center;gap:8px;flex:1' }, el, v);
     const bindV = (el, v, fmt) => el.addEventListener('input', () => { v.textContent = fmt ? fmt(el.value) : el.value; sched(); });
-    let timer = null, prevData = null, prevKey = '';
-    const options = () => ({ mode: mode.value, auto: auto.checked && mode.value === 'color', colors: +colors.value, speckle: +speckle.value, smooth: +smooth.value, corner: +corner.value, blur: +blur.value, dropBg: dropBg.checked, overlap: overlap.checked });
+    let timer = null, prevData = null;
+    /* Reglerwerte (Corel-Skala 0–100) -> Parameter des Vektorisierers */
+    const side = () => Math.round(500 + (+detail.value) * 13);
+    const options = () => ({ mode: mode.value, auto: false, colors: +colors.value, speckle: Math.round((100 - detail.value) * 0.4), smooth: Math.min(16, +smooth.value * 0.32), corner: +corner.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, overlap: overlap.checked });
     const sched = () => { clearTimeout(timer); info.textContent = 'Berechne …'; timer = setTimeout(run, 180); };
     function run() {
       const k = 520; if (!prevData) prevData = getPx(im, k);
@@ -375,24 +398,25 @@
       const t0 = performance.now(), r = Tr.process(prevData.px, prevData.W, prevData.H, op);
       res.innerHTML = Tr.toSvg(r); info.textContent = `Vorschau: ${r.layers.length} Farbflächen, ${Tr.countNodes(r)} Knoten (${Math.round(performance.now() - t0)} ms)`;
     }
-    const upC = () => { colors.disabled = mode.value === 'bw' || auto.checked; sched(); };
-    mode.addEventListener('change', upC); auto.addEventListener('change', upC);
-    bindV(colors, colV); bindV(speckle, spV); bindV(smooth, smV); bindV(corner, coV, v => v + '°'); bindV(blur, blV);
+    const setSl = (el, v, val, fmt) => { el.value = val; v.textContent = fmt ? fmt(val) : val; };
+    const applyPre = () => { const p = PRE[ptype.value]; setSl(detail, dV, p[0]); setSl(smooth, smV, p[1]); setSl(colors, colV, p[2]); sched(); };
+    ptype.addEventListener('change', applyPre);
+    mode.addEventListener('change', () => { colors.disabled = mode.value === 'bw'; sched(); });
+    bindV(detail, dV); bindV(smooth, smV); bindV(edge, edV); bindV(colors, colV); bindV(corner, coV, v => v + '°');
     [dropBg, overlap].forEach(e => e.addEventListener('change', sched));
-    detail.addEventListener('change', sched);
     const body = h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
       h('div', { style: 'display:flex;gap:10px' }, h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Original'), orig), h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Vektor-Ergebnis (Vorschau)'), res)),
       info,
-      SD.row('Modus', mode), SD.row('Farben automatisch erkennen', auto), SD.row('Farben', sl(colors, colV)), SD.row('Genauigkeit', detail), SD.row('Weichzeichnen', sl(blur, blV)),
-      SD.row('Flecken entfernen', sl(speckle, spV)), SD.row('Glättung', sl(smooth, smV)), SD.row('Ecken ab', sl(corner, coV)),
-      SD.row('Hintergrund weglassen', dropBg), SD.row('Flächen überlappen (keine Lücken)', overlap), SD.row('Originalbild löschen', del));
+      SD.row('Bildtyp', ptype), SD.row('Farbmodus', mode), SD.row('Detail', sl(detail, dV)), SD.row('Glättung', sl(smooth, smV)), SD.row('Kantenglättung', sl(edge, edV)),
+      SD.row('Farbanzahl', sl(colors, colV)), SD.row('Ecken ab', sl(corner, coV)),
+      SD.row('Hintergrundfarbe entfernen', dropBg), SD.row('Flächen überlappen (keine Lücken)', overlap), SD.row('Originalbild löschen', del));
     const dlg = SD.dialog({
       title: 'Bitmap vektorisieren', width: 760, body,
       buttons: [{ label: 'Abbrechen' }, { label: 'Vektorisieren', primary: true, onclick: () => {
         SD.toast('Vektorisiere …');
         setTimeout(() => {
           try {
-            const op = options(), d = getPx(im, +detail.value); op.speckle = Math.max(0, Math.round(op.speckle * (d.W * d.H) / (1000 * 1000 * 0.75)));
+            const op = options(), d = getPx(im, side()); op.speckle = Math.max(0, Math.round(op.speckle * (d.W * d.H) / (1000 * 1000 * 0.75)));
             const r = Tr.process(d.px, d.W, d.H, op);
             if (!r.layers.length) { SD.toast('Es wurde nichts erkannt.'); return; }
             const objs = Tr.toObjects(r, o), D = SD.cur(), pg = SD.page();
