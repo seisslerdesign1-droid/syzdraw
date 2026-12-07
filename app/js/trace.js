@@ -53,8 +53,8 @@
   }
 
   /* ---------- Verbundene Flächen: kleine Flecken auflösen ---------- */
-  function removeSpeckles(L, W, H, minSize) {
-    if (minSize <= 1) return;
+  function removeSpeckles(L, W, H, minSize, thin) {
+    if (minSize <= 1 && !thin) return;
     const N = W * H, seen = new Uint8Array(N), q = new Int32Array(N), cnt = new Int32Array(256);
     for (let s = 0; s < N; s++) {
       if (seen[s] || L[s] === 255) continue;
@@ -66,7 +66,8 @@
         if (y > 0 && !seen[i - W] && L[i - W] === lab) { seen[i - W] = 1; q[qt++] = i - W; }
         if (y < H - 1 && !seen[i + W] && L[i + W] === lab) { seen[i + W] = 1; q[qt++] = i + W; }
       }
-      if (qt >= minSize) continue;
+      let ec = 0; for (let k = 0; k < qt; k++) { const i = q[k], x = i % W, y = (i / W) | 0; if ((x > 0 && L[i - 1] !== lab) || (x < W - 1 && L[i + 1] !== lab) || (y > 0 && L[i - W] !== lab) || (y < H - 1 && L[i + W] !== lab)) ec++; }
+      if (qt >= minSize && !(thin && qt < ec * 1.2 && qt < 60000)) continue;
       cnt.fill(0);
       for (let k = 0; k < qt; k++) {
         const i = q[k], x = i % W, y = (i / W) | 0;
@@ -178,60 +179,60 @@
     const t1 = closedSmooth ? closedSmooth[0] : nrm(sub(P[1], P[0])), t2 = closedSmooth ? closedSmooth[1] : nrm(sub(P[n - 2], P[n - 1]));
     const out = []; fitCubic(P, 0, n - 1, t1, t2, err, out, 0); return out;
   }
-  /* Eine Schleife (Ecken-Polygon auf dem Pixelgitter) -> geschlossene Bézier-Knoten */
+  /* Eine Schleife (Pixelkanten-Polygon) -> geschlossene Bézier-Knoten: gerade Kanten bleiben Geraden, Ecken bleiben scharf, Rest wird als Kurve angepasst */
+  function rdpIdx(P, eps) {
+    const n = P.length, keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1; const st = [[0, n - 1]];
+    while (st.length) {
+      const [a, b] = st.pop(); if (b - a < 2) continue; let md = 0, mi = -1; const A = P[a], B = P[b], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy);
+      for (let i = a + 1; i < b; i++) { const d = L < 1e-9 ? Math.hypot(P[i][0] - A[0], P[i][1] - A[1]) : Math.abs((P[i][0] - A[0]) * dy - (P[i][1] - A[1]) * dx) / L; if (d > md) { md = d; mi = i; } }
+      if (md > eps && mi > 0) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+    }
+    const r = []; for (let i = 0; i < n; i++) if (keep[i]) r.push(i); return r;
+  }
   function loopToNodes(V, o) {
-    const n = V.length, sharp = o.sharpLen, pts = [], corner = [];
-    // Punkte aufbauen: Streckenmitten, bei langen Strecken zusätzlich Viertelpunkte, scharfe Ecken bleiben stehen
-    const segLen = V.map((p, i) => len(sub(V[(i + 1) % n], p)));
-    for (let i = 0; i < n; i++) {
-      const prevL = segLen[(i - 1 + n) % n], nextL = segLen[i];
-      if (prevL >= sharp && nextL >= sharp) { pts.push(V[i]); corner.push(true); }
-      const a = V[i], b = V[(i + 1) % n];
-      if (nextL >= sharp * 2) { pts.push(add(a, mul(sub(b, a), 0.2))); corner.push(false); }
-      pts.push(mul(add(a, b), 0.5)); corner.push(false);
-      if (nextL >= sharp * 2) { pts.push(add(a, mul(sub(b, a), 0.8))); corner.push(false); }
+    const nV = V.length, D = [];
+    for (let i = 0; i < nV; i++) { const a = V[i], b = V[(i + 1) % nV], d = len(sub(b, a)), st = Math.max(1, Math.round(d)), dir = mul(sub(b, a), 1 / (d || 1)); for (let k = 0; k < st; k++) D.push([a[0] + dir[0] * k, a[1] + dir[1] * k]); }
+    const N = D.length; if (N < 4) return null;
+    // glatte Version gegen Treppeneffekt
+    let S = D; for (let it = 0; it < 2; it++) { const T = new Array(N), w = 2; for (let i = 0; i < N; i++) { let x = 0, y = 0; for (let k = -w; k <= w; k++) { const p = S[(i + k + N * 4) % N]; x += p[0]; y += p[1]; } T[i] = [x / (2 * w + 1), y / (2 * w + 1)]; } S = T; }
+    // Polygon per Douglas-Peucker auf den Rohpunkten (geschlossen: zwei Hälften)
+    let far = 0, fd = -1; for (let i = 1; i < N; i++) { const d = (D[i][0] - D[0][0]) ** 2 + (D[i][1] - D[0][1]) ** 2; if (d > fd) { fd = d; far = i; } }
+    const h1 = D.slice(0, far + 1), h2 = D.slice(far).concat([D[0]]);
+    const K = rdpIdx(h1, o.rdpEps).concat(rdpIdx(h2, o.rdpEps).slice(1, -1).map(i => i + far));
+    const m = K.length, Q = K.map(i => D[i]);
+    if (m < 3) return null;
+    const segL = Q.map((p, j) => len(sub(Q[(j + 1) % m], p)));
+    const longL = Math.max(6, o.longLen), th = o.cornerDeg * Math.PI / 180, corner = new Array(m).fill(false);
+    for (let j = 0; j < m; j++) {
+      const a = sub(Q[j], Q[(j - 1 + m) % m]), b = sub(Q[(j + 1) % m], Q[j]); if (len(a) < 1e-6 || len(b) < 1e-6) { corner[j] = true; continue; }
+      const ang = Math.acos(Math.max(-1, Math.min(1, dot(nrm(a), nrm(b)))));
+      const pl = segL[(j - 1 + m) % m], nl = segL[j];
+      if (ang > th || (pl >= longL && nl >= longL && ang > 0.3) || ((pl >= longL * 2 || nl >= longL * 2) && ang > 0.6)) corner[j] = true;
     }
-    const m = pts.length;
-    // glätten (Ecken fest)
-    let cur = pts;
-    for (let it = 0; it < o.smoothIter; it++) {
-      const nx = cur.map((p, i) => corner[i] ? p : [(cur[(i - 1 + m) % m][0] + 2 * p[0] + cur[(i + 1) % m][0]) / 4, (cur[(i - 1 + m) % m][1] + 2 * p[1] + cur[(i + 1) % m][1]) / 4]);
-      cur = nx;
-    }
-    // Ecken zusätzlich per Winkel erkennen
-    const K = 3;
-    if (m > 3 * K && o.cornerDeg < 180) {
-      const th = o.cornerDeg * Math.PI / 180;
-      for (let i = 0; i < m; i++) {
-        if (corner[i]) continue;
-        const a = sub(cur[i], cur[(i - K + m * 4) % m]), b = sub(cur[(i + K) % m], cur[i]);
-        if (len(a) < 0.5 || len(b) < 0.5) continue;
-        const ang = Math.acos(Math.max(-1, Math.min(1, dot(nrm(a), nrm(b)))));
-        if (ang > th) { let mx = true; for (let k = -K; k <= K && mx; k++) { if (!k) continue; const j = (i + k + m) % m; const a2 = sub(cur[j], cur[(j - K + m * 4) % m]), b2 = sub(cur[(j + K) % m], cur[j]); if (len(a2) < 0.5 || len(b2) < 0.5) continue; if (Math.acos(Math.max(-1, Math.min(1, dot(nrm(a2), nrm(b2))))) > ang + 1e-9) mx = false; } if (mx) corner[i] = true; }
-      }
-    }
-    let cidx = []; for (let i = 0; i < m; i++) if (corner[i]) cidx.push(i);
-    if (cidx.length === 1) { corner[(cidx[0] + (m >> 1)) % m] = true; cidx = []; for (let i = 0; i < m; i++) if (corner[i]) cidx.push(i); }
+    let cidx = []; for (let j = 0; j < m; j++) if (corner[j]) cidx.push(j);
+    if (cidx.length === 1) { corner[(cidx[0] + (m >> 1)) % m] = true; cidx = []; for (let j = 0; j < m; j++) if (corner[j]) cidx.push(j); }
     const beziers = [];
     if (!cidx.length) {
-      // keine Ecken: geschlossene glatte Kurve, an zwei gegenüberliegenden Punkten geteilt (Tangenten aus Nachbarn)
-      const hi = m >> 1, tg = i => nrm(sub(cur[(i + 1) % m], cur[(i - 1 + m) % m]));
-      const runA = [], runB = []; for (let i = 0; i <= hi; i++) runA.push(cur[i]); for (let i = hi; i <= m; i++) runB.push(cur[i % m]);
-      const t0 = tg(0), th = tg(hi);
-      [[runA, t0, mul(th, -1)], [runB, th, mul(t0, -1)]].forEach(([r, ta, tb]) => { const Q = rdp(r, o.rdpEps); if (Q.length < 2) return; fitCubic(Q, 0, Q.length - 1, ta, tb, o.err, beziers, 0); });
+      const hi = N >> 1, tg = i => nrm(sub(S[(i + 1) % N], S[(i - 1 + N) % N]));
+      const runA = [], runB = []; for (let i = 0; i <= hi; i++) runA.push(S[i]); for (let i = hi; i <= N; i++) runB.push(S[i % N]);
+      const t0 = tg(0), t1 = tg(hi);
+      [[runA, t0, mul(t1, -1)], [runB, t1, mul(t0, -1)]].forEach(([r, ta, tb]) => { const R = rdp(r, o.rdpEps * 0.8); if (R.length < 2) return; fitCubic(R, 0, R.length - 1, ta, tb, o.err, beziers, 0); });
     } else {
       for (let c = 0; c < cidx.length; c++) {
-        const a = cidx[c], b = cidx[(c + 1) % cidx.length]; const run = [];
-        let i = a; run.push(cur[i]); do { i = (i + 1) % m; run.push(cur[i]); } while (i !== b);
-        if (cidx.length === 1 && run.length < 3) continue;
-        const Q = rdp(run, o.rdpEps);
-        if (Q.length === 2) { beziers.push([Q[0], Q[0], Q[1], Q[1]]); continue; }
-        beziers.push(...fitRun(Q, o.err));
+        const ja = cidx[c], jb = cidx[(c + 1) % cidx.length], gap = (jb - ja + m) % m || m;
+        if (gap === 1) { beziers.push([Q[ja], Q[ja], Q[jb], Q[jb]]); continue; }
+        const ia = K[ja], ib = K[jb], run = []; let i = ia; run.push(Q[ja]); i = (i + 1) % N; while (i !== ib) { run.push(S[i]); i = (i + 1) % N; } run.push(Q[jb]);
+        const R = rdp(run, o.rdpEps * 0.8);
+        if (R.length === 2) { beziers.push([R[0], R[0], R[1], R[1]]); continue; }
+        beziers.push(...fitRun(R, o.err));
       }
     }
     if (!beziers.length) return null;
-    const nodes = beziers.map((b, i) => { const p = beziers[(i - 1 + beziers.length) % beziers.length]; const nd = { x: b[0][0], y: b[0][1] }; if (b[1][0] !== b[0][0] || b[1][1] !== b[0][1]) nd.o = [b[1][0], b[1][1]]; if (p[2][0] !== b[0][0] || p[2][1] !== b[0][1]) nd.i = [p[2][0], p[2][1]]; return nd; });
-    return nodes;
+    { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of D) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+      const mg = Math.max(2, 0.25 * Math.max(x1 - x0, y1 - y0)); let bad = false;
+      for (const b of beziers) for (const p of b) if (!isFinite(p[0]) || !isFinite(p[1]) || p[0] < x0 - mg || p[0] > x1 + mg || p[1] < y0 - mg || p[1] > y1 + mg) bad = true;
+      if (bad) return Q.map(p => ({ x: p[0], y: p[1] })); }
+    return beziers.map((b, i) => { const p = beziers[(i - 1 + beziers.length) % beziers.length]; const nd = { x: b[0][0], y: b[0][1] }; if (b[1][0] !== b[0][0] || b[1][1] !== b[0][1]) nd.o = [b[1][0], b[1][1]]; if (p[2][0] !== b[0][0] || p[2][1] !== b[0][1]) nd.i = [p[2][0], p[2][1]]; return nd; });
   }
   function loopArea(V) { let a = 0; for (let i = 0, n = V.length; i < n; i++) { const p = V[i], q = V[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
 
@@ -268,12 +269,12 @@
         for (let i = 0; i < N; i++) if (L[i] !== 255) L[i] = map[L[i]];
       }
     }
-    removeSpeckles(L, W, H, opts.speckle | 0); removeSpeckles(L, W, H, opts.speckle | 0);
+    removeSpeckles(L, W, H, opts.speckle | 0, true); removeSpeckles(L, W, H, opts.speckle | 0, true);
     const area = new Float64Array(256); for (let i = 0; i < N; i++) area[L[i]]++;
     const order = []; for (let k = 0; k < nP; k++) if (area[k] > 0) order.push(k);
     order.sort((a, b) => area[b] - area[a]);
     const rank = new Int16Array(256).fill(-1); order.forEach((k, i) => { rank[k] = i; });
-    const params = { sharpLen: Math.max(3, 0.006 * Math.max(W, H)), smoothIter: Math.round(1 + (opts.smooth == null ? 4 : opts.smooth) * 0.5), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: 0.25 + (opts.smooth == null ? 4 : opts.smooth) * 0.06, err: 0.5 + (opts.smooth == null ? 4 : opts.smooth) * 0.35 };
+    const sm = opts.smooth == null ? 4 : opts.smooth, params = { longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: 0.75 + sm * 0.1, err: 1 + sm * 0.5 };
     const layers = [], mask = new Uint8Array(N);
     order.forEach((lab, ri) => {
       if (opts.dropBg && ri === 0 && order.length > 1) return;
@@ -328,7 +329,7 @@
     const options = () => ({ mode: mode.value, colors: +colors.value, speckle: +speckle.value, smooth: +smooth.value, corner: +corner.value, blur: +blur.value, dropBg: dropBg.checked, overlap: overlap.checked });
     const sched = () => { clearTimeout(timer); info.textContent = 'Berechne …'; timer = setTimeout(run, 180); };
     function run() {
-      const k = 380; if (!prevData) prevData = getPx(im, k);
+      const k = 520; if (!prevData) prevData = getPx(im, k);
       const op = options(); op.speckle = Math.max(0, Math.round(op.speckle * (prevData.W * prevData.H) / (1000 * 1000 * 0.75)));
       const t0 = performance.now(), r = Tr.process(prevData.px, prevData.W, prevData.H, op);
       res.innerHTML = Tr.toSvg(r); info.textContent = `Vorschau: ${r.layers.length} Farbflächen, ${Tr.countNodes(r)} Knoten (${Math.round(performance.now() - t0)} ms)`;
