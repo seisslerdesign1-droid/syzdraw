@@ -595,7 +595,7 @@
     'ctrl+shift+a': 'win.align', 'alt+enter': 'win.props', 'alt+f7': 'win.pos', 'alt+f8': 'win.rot', 'alt+f9': 'win.scale', 'alt+f10': 'win.size',
     'f4': 'view.all', 'shift+f4': 'view.page', 'shift+f2': 'view.sel', 'shift+pageup': 'ord.front', 'shift+pagedown': 'ord.back', 'ctrl+pageup': 'ord.fwd', 'ctrl+pagedown': 'ord.bwd',
     'f2': 'tool.zoom', 'f3': 'view.out', 'f5': 'tool.freehand', 'f6': 'tool.rect', 'f7': 'tool.ellipse', 'f8': 'tool.text', 'f10': 'tool.node', 'z': 'tool.zoom', 'h': 'tool.pan', 'x': 'tool.eraser', 'j': 'tool.brush', 'y': 'tool.polygon',
-    'l': 'al.l', 'r': 'al.r', 't': 'al.t', 'b': 'al.b', 'e': 'al.ch', 'c': 'al.cv', 'p': 'obj.center', '+': 'view.in', '=': 'view.in', '-': 'view.out', 'pageup': 'pg.prev', 'pagedown': 'pg.next'
+    'l': 'al.l', 'r': 'al.r', 't': 'al.t', 'b': 'al.b', 'c': 'al.ch', 'e': 'al.cv', 'p': 'obj.center', '+': 'view.in', '=': 'view.in', '-': 'view.out', 'pageup': 'pg.prev', 'pagedown': 'pg.next'
   };
   SD.KEYS = KEYS;
   ['zoom', 'freehand', 'rect', 'ellipse', 'text', 'node', 'pan', 'eraser', 'brush', 'polygon', 'select'].forEach(t => A['tool.' + t] = () => SD.setTool(t));

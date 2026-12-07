@@ -53,7 +53,7 @@
       ['Dokumentoptionen…', 'file.props'], ['Seitengröße…', 'page.setup'], ['Seitenhintergrund…', 'page.bg']]],
     ['Objekt', [
       ['Effekt löschen', 'fx.clear', '', dis(N0)], '-',
-      { sub: 'Ausrichten und verteilen', items: [['Links', 'al.l', 'L'], ['Rechts', 'al.r', 'R'], ['Oben', 'al.t', 'T'], ['Unten', 'al.b', 'B'], ['Horizontal zentrieren', 'al.ch', 'E'], ['Vertikal zentrieren', 'al.cv', 'C'], ['Auf Seite zentrieren', 'obj.center', 'P'], '-', ['Ausrichten und verteilen…', 'win.align', 'Strg+Umschalt+A']] },
+      { sub: 'Ausrichten und verteilen', items: [['Links', 'al.l', 'L'], ['Rechts', 'al.r', 'R'], ['Oben', 'al.t', 'T'], ['Unten', 'al.b', 'B'], ['Horizontal zentrieren', 'al.ch', 'C'], ['Vertikal zentrieren', 'al.cv', 'E'], ['Auf Seite zentrieren', 'obj.center', 'P'], '-', ['Ausrichten und verteilen…', 'win.align', 'Strg+Umschalt+A']] },
       { sub: 'Anordnung', items: [['In den Vordergrund', 'ord.front', 'Umschalt+BildAuf'], ['In den Hintergrund', 'ord.back', 'Umschalt+BildAb'], ['Eine Ebene nach vorn', 'ord.fwd', 'Strg+BildAuf'], ['Eine Ebene nach hinten', 'ord.bwd', 'Strg+BildAb'], '-', ['Reihenfolge umkehren', 'ord.rev']] },
       { sub: 'Gruppieren', items: [['Gruppieren', 'obj.group', 'Strg+G', dis(N2)], ['Gruppierung aufheben', 'obj.ungroup', 'Strg+U', dis(() => !sels().some(o => o.type === 'group'))], ['Alle Gruppierungen aufheben', 'obj.ungroupall', '', dis(() => !sels().some(o => o.type === 'group'))]] },
       { sub: 'Ausblenden', items: [['Objekt ausblenden', 'obj.hide', '', dis(N0)], ['Alle einblenden', 'obj.showall']] },
