@@ -524,9 +524,31 @@
     const colors = sli(2, 250, P0[2]), colV = h('span', { class: 'pu' }, '' + P0[2]);
     const corner = sli(20, 180, 100), coV = h('span', { class: 'pu' }, '100°');
     const dropBg = h('input', { type: 'checkbox' }), overlap = h('input', { type: 'checkbox', checked: true }), del = h('input', { type: 'checkbox', checked: true });
-    const info = h('div', { class: 'pu', style: 'margin-top:6px;min-height:18px' }, 'Bildtyp automatisch erkannt: ' + autoT);
-    const orig = h('div', { style: 'flex:1;height:300px;border:1px solid #bbb;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;display:flex;align-items:center;justify-content:center;overflow:hidden' }, h('img', { src: url, style: 'max-width:100%;max-height:100%' }));
-    const res = h('div', { style: 'flex:1;height:300px;border:1px solid #bbb;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;overflow:hidden' });
+    const fullPrev = h('input', { type: 'checkbox', checked: autoT !== 'Bild hoher Qualität' && autoT !== 'Detailliertes Logo' });
+    const info = h('div', { class: 'pu', style: 'margin-top:6px;min-height:18px' }, 'Bildtyp automatisch erkannt: ' + autoT + '  |  Zoom: Mausrad, verschieben: ziehen, zurücksetzen: Doppelklick');
+    /* Vorschau mit Zoom (Mausrad), Verschieben (Ziehen) und Zurücksetzen (Doppelklick) - beide Seiten laufen synchron */
+    const PH = 360, pane = (inner) => h('div', { style: 'flex:1;height:' + PH + 'px;border:1px solid #bbb;' + 'background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px' + ';overflow:hidden;position:relative;cursor:grab' }, inner);
+    const oInner = h('div', { style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transform-origin:0 0' }, h('img', { src: url, draggable: false, style: 'max-width:100%;max-height:100%' }));
+    const rInner = h('div', { style: 'position:absolute;inset:0;transform-origin:0 0' });
+    const orig = pane(oInner), res = pane(rInner);
+    const view = { s: 1, x: 0, y: 0 };
+    const applyView = () => { const t = `translate(${view.x}px,${view.y}px) scale(${view.s})`; oInner.style.transform = t; rInner.style.transform = t; };
+    [orig, res].forEach(pn => {
+      pn.addEventListener('wheel', e => {
+        e.preventDefault(); const r = pn.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+        const ns = Math.max(1, Math.min(60, view.s * (e.deltaY < 0 ? 1.25 : 0.8)));
+        view.x = mx - (mx - view.x) * ns / view.s; view.y = my - (my - view.y) * ns / view.s; view.s = ns;
+        if (ns === 1) { view.x = 0; view.y = 0; }
+        applyView();
+      }, { passive: false });
+      pn.addEventListener('mousedown', e => {
+        if (e.button !== 0) return; e.preventDefault(); const sx = e.clientX, sy = e.clientY, ox = view.x, oy = view.y; pn.style.cursor = 'grabbing';
+        const mv = ev => { view.x = ox + ev.clientX - sx; view.y = oy + ev.clientY - sy; applyView(); };
+        const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); pn.style.cursor = 'grab'; };
+        document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+      });
+      pn.addEventListener('dblclick', () => { view.s = 1; view.x = 0; view.y = 0; applyView(); });
+    });
     const sl = (el, v) => h('span', { style: 'display:flex;align-items:center;gap:8px;flex:1' }, el, v);
     const bindV = (el, v, fmt) => el.addEventListener('input', () => { v.textContent = fmt ? fmt(el.value) : el.value; sched(); });
     let timer = null, prevData = null;
@@ -551,12 +573,12 @@
     const sched = () => { clearTimeout(timer); info.textContent = 'Berechne …'; timer = setTimeout(run, 180); };
     let runId = 0;
     async function run() {
-      const k = 520; if (!prevData) prevData = getPx(im, k);
+      const k = fullPrev.checked ? side() : 520; if (!prevData || prevData.k !== k) { prevData = getPx(im, k); prevData.k = k; }
       const my = ++runId, op = options(prevData.W, prevData.H), t0 = performance.now();
       try {
         const r = await Tr.vtResult(prevData.px, prevData.W, prevData.H, op);
         if (my !== runId) return;
-        res.innerHTML = Tr.toSvg(r); info.textContent = `Vorschau: ${r.layers.length} Farbflächen, ${Tr.countNodes(r)} Knoten (${Math.round(performance.now() - t0)} ms)`;
+        rInner.innerHTML = Tr.toSvg(r); info.textContent = `Vorschau: ${r.layers.length} Farbflächen, ${Tr.countNodes(r)} Knoten (${Math.round(performance.now() - t0)} ms)`;
       } catch (e) { if (e.message !== 'abgebrochen') info.textContent = 'Fehler: ' + e.message; }
     }
     const setSl = (el, v, val, fmt) => { el.value = val; v.textContent = fmt ? fmt(val) : val; };
@@ -564,15 +586,15 @@
     ptype.addEventListener('change', applyPre);
     mode.addEventListener('change', () => { colors.disabled = mode.value === 'bw'; sched(); });
     bindV(detail, dV); bindV(smooth, smV); bindV(edge, edV); bindV(colors, colV); bindV(corner, coV, v => v + '°');
-    [dropBg, overlap].forEach(e => e.addEventListener('change', sched));
+    [dropBg, overlap, fullPrev].forEach(e => e.addEventListener('change', sched));
     const body = h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
       h('div', { style: 'display:flex;gap:10px' }, h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Original'), orig), h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Vektor-Ergebnis (Vorschau)'), res)),
       info,
       SD.row('Bildtyp', ptype), SD.row('Farbmodus', mode), SD.row('Detail', sl(detail, dV)), SD.row('Glättung', sl(smooth, smV)), SD.row('Kantenglättung', sl(edge, edV)),
       SD.row('Farbanzahl', sl(colors, colV)), SD.row('Ecken ab', sl(corner, coV)),
-      SD.row('Hintergrundfarbe entfernen', dropBg), SD.row('Flächen überlappen (keine Lücken)', overlap), SD.row('Originalbild löschen', del));
+      SD.row('Vorschau in voller Auflösung (zum genauen Prüfen, langsamer)', fullPrev), SD.row('Hintergrundfarbe entfernen', dropBg), SD.row('Flächen überlappen (keine Lücken)', overlap), SD.row('Originalbild löschen', del));
     const dlg = SD.dialog({
-      title: 'Bitmap vektorisieren', width: 760, body,
+      title: 'Bitmap vektorisieren', width: 900, body,
       buttons: [{ label: 'Abbrechen' }, { label: 'Vektorisieren', primary: true, onclick: () => {
         SD.toast('Vektorisiere … 0 %');
         setTimeout(async () => {
