@@ -121,7 +121,7 @@
           const n = subOf(o, k.s).nodes[k.i];
           for (const hk of ['i', 'o']) {
             if (!n[hk]) continue; const q = W(o, n[hk][0], n[hk][1]);
-            if (Math.hypot(q[0] - sc[0], q[1] - sc[1]) < 7) { this.d = { type: 'handle', k, hk, orig: U.clone(o) }; return; }
+            if (Math.hypot(q[0] - sc[0], q[1] - sc[1]) < 7) { this.d = { type: 'handle', k, hk, p0: p, moved: false, orig: U.clone(o) }; return; }
           }
         }
         // Knoten
