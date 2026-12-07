@@ -315,7 +315,7 @@
     const order = []; for (let k = 0; k < nP; k++) if (area[k] > 0) order.push(k);
     order.sort((a, b) => area[b] - area[a]);
     const rank = new Int16Array(256).fill(-1); order.forEach((k, i) => { rank[k] = i; });
-    const sm = opts.smooth == null ? 4 : opts.smooth, params = { dbg: opts.dbg, longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: (1.0 + sm * 0.2) * Math.max(1, Math.max(W, H) / 700), err: ((1.1 + sm * 0.12) * Math.max(1, Math.max(W, H) / 700)) ** 2 };
+    const sm = opts.smooth == null ? 4 : opts.smooth, params = { dbg: opts.dbg, longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: (1.0 + sm * 0.2) * Math.max(1, Math.max(W, H) / 700), err: ((0.4 * (1.1 + sm * 0.12)) * Math.max(1, Math.max(W, H) / 700)) ** 2 };
     const layers = [], mask = new Uint8Array(N);
     order.forEach((lab, ri) => {
       if (opts.dropBg && ri === 0 && order.length > 1) return;
