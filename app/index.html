@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>SyzDraw</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="assets/icon-64.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="titlebar"><img src="assets/icon-32.png" width="18" height="18" alt=""><span>SyzDraw</span></div>
+  <div id="menubar"></div>
+  <div id="toolbar"></div>
+  <div id="propbar"></div>
+  <div id="doctabs"></div>
+  <div id="main">
+    <div id="toolbox"></div>
+    <div id="workwrap">
+      <canvas id="rulerH" class="ruler"></canvas><canvas id="rulerV" class="ruler"></canvas><div id="rulerC"></div>
+      <div id="canvasarea"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    </div>
+    <div id="docker"></div>
+    <div id="dockertabs"></div>
+    <div id="palwrap"><div id="palette"></div></div>
+  </div>
+  <div id="bottom"><div id="pagebar"></div></div>
+  <div id="colorbar"></div>
+  <div id="statusbar"></div>
+</div>
+<div id="printroot"></div>
+<script src="js/core.js"></script>
+<script src="js/render.js"></script>
+<script src="js/bool.js"></script>
+<script src="js/app.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/tools2.js"></script>
+<script src="js/io.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/svgimport.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/ui2.js"></script>
+<script src="js/colordlg.js"></script>
+<script src="js/pclip.js"></script>
+<script src="js/guides.js"></script>
+<script src="js/menu2.js"></script>
+<script src="js/cdr.js"></script>
+<script src="js/desktop.js"></script>
+<script>
+(function(){
+  const SD=window.SD;
+  try{
+    SD.loadDefaults && SD.loadDefaults(); SD.initUI(); SD.initUI2();
+    SD.newDocument({w:210,h:297,mode:'CMYK'});
+    SD.setTool('select'); requestAnimationFrame(()=>{SD.fitPage();SD.refresh();});
+  }catch(e){ console.error(e); document.body.insertAdjacentHTML('beforeend','<pre style="position:fixed;top:0;left:0;background:#fff;color:#c00;z-index:99999;padding:8px">'+e.stack+'</pre>'); }
+})();
+</script>
+</body>
+</html>

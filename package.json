@@ -1,0 +1,63 @@
+{
+  "name": "syzdraw",
+  "version": "1.0.0",
+  "description": "SyzDraw – Vektorgrafik-Programm",
+  "author": "SyzDraw <syzdraw@example.com>",
+  "homepage": "https://github.com/seisslerdesign1-droid/syzdraw",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "de.seisslerdesign.syzdraw",
+    "productName": "SyzDraw",
+    "copyright": "SyzDraw",
+    "directories": { "buildResources": "build", "output": "dist" },
+    "files": ["main.js", "preload.js", "app/**/*", "build/icon.png"],
+    "fileAssociations": [
+      { "ext": "sdr", "name": "SyzDraw-Zeichnung", "description": "SyzDraw-Zeichnung", "role": "Editor" },
+      { "ext": "cdr", "name": "CorelDRAW-Datei", "description": "CorelDRAW-Datei (SyzDraw)", "role": "Editor" }
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SyzDraw",
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
+      "language": "1031",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "SyzDraw-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "icon": "build/icon.png",
+      "category": "Graphics",
+      "maintainer": "SyzDraw <syzdraw@example.com>",
+      "synopsis": "Vektorgrafik-Programm",
+      "description": "SyzDraw – Vektorgrafik-Programm im Stil von CorelDRAW (.sdr, .cdr, SVG, PDF).",
+      "mimeTypes": ["application/x-syzdraw"]
+    },
+    "appImage": { "artifactName": "SyzDraw-${version}-x86_64.${ext}" },
+    "deb": { "artifactName": "syzdraw_${version}_amd64.${ext}", "packageName": "syzdraw" }
+  }
+}
