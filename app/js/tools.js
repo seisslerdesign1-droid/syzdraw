@@ -744,15 +744,22 @@
       if (!this.picked) {
         const r = sampleAt(e, p), id = SD.hitTop(e); let col = r && r.col, stroke = null;
         if (r && r.src === 'Füllung' && e.shiftKey) { const f = M.findObj(pg, id); let o = f && f.o; if (o && o.type === 'group') o = o.children[0]; stroke = o && o.stroke && o.stroke.col; col = stroke; }
-        if (col) { col = asDocMode(col); this.picked = col; S.fillCol = col; SD.emit('propchange'); SD.toast('Farbe aufgenommen: ' + U.colLabel(col) + ' – jetzt auf ein Objekt klicken (Umschalt: Umriss)'); SD.setCursor(bucketCursor(col)); }
+        if (col) {
+          col = asDocMode(col); const wasStroke = !!stroke; this.picked = col; S.fillCol = col; SD.emit('propchange'); SD.setCursor(bucketCursor(col));
+          const sel = SD.selObjs();
+          if (sel.length) { if (wasStroke) SD.setStrokeColor(col); else SD.setFillColor(col); SD.toast('Farbe ' + U.colLabel(col) + ' direkt auf die Auswahl angewendet – weitere Objekte anklicken (Esc beendet)'); }
+          else SD.toast('Farbe aufgenommen: ' + U.colLabel(col) + ' – jetzt auf ein Objekt klicken (Umschalt: Umriss, Esc beendet)');
+        }
         else if (r && r.wait) SD.toast('Bild wird geladen – gleich nochmal klicken.');
         else SD.toast('Dieses Objekt hat keine Farbe.');
       } else {
         const id = SD.hitTop(e);
         if (id) {
+          const f = M.findObj(pg, id);
+          if (f && f.o && f.o.type === 'image' && !e.shiftKey) { SD.toast('Bitmaps haben keine Füllfarbe – auf ein Vektorobjekt klicken.'); return; }
           SD.setSel([id], true);
           if (e.shiftKey) SD.setStrokeColor(this.picked); else SD.setFillColor(this.picked);
-        } else this.picked = null, SD.setCursor('crosshair');
+        } else SD.toast('Kein Objekt getroffen – auf ein Objekt klicken (Esc beendet).');
       }
     },
     key(e) { if (e.key === 'Escape' && this.picked) { this.picked = null; SD.setCursor('crosshair'); return true; } return false; },
