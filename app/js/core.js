@@ -44,11 +44,40 @@ window.SD = window.SD || {};
     const b = 255 + c * (0.8842522430003296 * c + 8.078677503112928 * m + 30.89978309703729 * y - 0.23883238689178934 * k - 14.183576799673286) + m * (10.49593273432072 * m + 63.02378494754052 * y + 50.606957656360734 * k - 112.23884253719248) + y * (0.03296041114873217 * y + 115.60384449646641 * k - 193.58209356861505) + k * (-22.33816807309886 * k - 180.12613974708367);
     return [r, g, b].map(v => U.clamp(Math.round(v), 0, 255));
   };
-  U.rgbToCmyk = (r, g, b) => {
+  /* RGB -> CMYK als Umkehrung von cmykToRgb (damit eine gewählte Farbe auch genau so angezeigt wird) */
+  const rgbToCmykNaive = (r, g, b) => {
     r /= 255; g /= 255; b /= 255;
     const k = 1 - Math.max(r, g, b);
     if (k >= 1) return [0, 0, 0, 100];
-    return [(1 - r - k) / (1 - k), (1 - g - k) / (1 - k), (1 - b - k) / (1 - k), k].map(v => Math.round(v * 100));
+    return [(1 - r - k) / (1 - k), (1 - g - k) / (1 - k), (1 - b - k) / (1 - k), k].map(v => v * 100);
+  };
+  const cmykRgbRaw = (c, m, y, k) => { const q = U.cmykToRgb(c, m, y, k); return q; };
+  U.rgbToCmyk = (r, g, b) => {
+    r = U.clamp(Math.round(r), 0, 255); g = U.clamp(Math.round(g), 0, 255); b = U.clamp(Math.round(b), 0, 255);
+    const nv = rgbToCmykNaive(r, g, b);
+    if (Math.max(r, g, b) - Math.min(r, g, b) <= 2) {      // Grau: nur K (Umkehrung der Graustufen-Formel)
+      const gr = (r + g + b) / 3, k = U.clamp((255 - gr) / 2.3, 0, 100);
+      return [0, 0, 0, Math.round(k)];
+    }
+    const solve = k0 => {
+      let c = nv[0], m = nv[1], y = nv[2], err = 1e9;
+      for (let it = 0; it < 8; it++) {
+        const f0 = cmykRgbRaw(c, m, y, k0), e = [r - f0[0], g - f0[1], b - f0[2]];
+        err = Math.abs(e[0]) + Math.abs(e[1]) + Math.abs(e[2]); if (err < 3) break;
+        const J = [c, m, y].map((v, i) => { const a = [c, m, y]; a[i] = U.clamp(v + 3, 0, 100); const d = a[i] - v || -3; if (!(a[i] - v)) a[i] = v - 3; const f1 = cmykRgbRaw(a[0], a[1], a[2], k0); return [(f1[0] - f0[0]) / (a[i] - v || -3), (f1[1] - f0[1]) / (a[i] - v || -3), (f1[2] - f0[2]) / (a[i] - v || -3)]; });   // J[i] = Ableitung nach Kanal i
+        // Gleichungssystem  sum_i J[i][ch] * d_i = e[ch]  (3x3, Cramer)
+        const A = [[J[0][0], J[1][0], J[2][0]], [J[0][1], J[1][1], J[2][1]], [J[0][2], J[1][2], J[2][2]]];
+        const det = A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) - A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]);
+        if (Math.abs(det) < 1e-6) break;
+        const inv = (a, b2) => { const M2 = A.map(r2 => r2.slice()); for (let q = 0; q < 3; q++) M2[q][a] = b2[q]; return (M2[0][0] * (M2[1][1] * M2[2][2] - M2[1][2] * M2[2][1]) - M2[0][1] * (M2[1][0] * M2[2][2] - M2[1][2] * M2[2][0]) + M2[0][2] * (M2[1][0] * M2[2][1] - M2[1][1] * M2[2][0])) / det; };
+        c = U.clamp(c + inv(0, e), 0, 100); m = U.clamp(m + inv(1, e), 0, 100); y = U.clamp(y + inv(2, e), 0, 100);
+      }
+      const f = cmykRgbRaw(c, m, y, k0); err = Math.abs(r - f[0]) + Math.abs(g - f[1]) + Math.abs(b - f[2]);
+      return { v: [c, m, y, k0], err };
+    };
+    let best = null;
+    [0, nv[3] * 0.5, nv[3] * 0.85].forEach(k0 => { const q = solve(k0); if (!best || q.err < best.err - 4) best = q; });
+    return best.v.map(v => Math.round(v));
   };
   U.cmyk = (c, m, y, k) => ({ m: 'cmyk', v: [c, m, y, k] });
   U.rgb = (r, g, b) => ({ m: 'rgb', v: [r, g, b] });
