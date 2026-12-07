@@ -145,8 +145,10 @@
         const x0 = Math.min(d.start[0], p[0]), x1 = Math.max(d.start[0], p[0]), y0 = Math.min(d.start[1], p[1]), y1 = Math.max(d.start[1], p[1]);
         if (x1 - x0 > px(3) || y1 - y0 > px(3)) {
           const ids = d.add ? d.base.slice() : [];
-          SD.page().layers.forEach(l => { if (!l.visible || l.locked) return; l.objs.forEach(o => { if (o.locked || o.hidden) return; const b = M.aabb(o); if (b[0] >= x0 && b[2] <= x1 && b[1] >= y0 && b[3] <= y1 && !ids.includes(o.id)) ids.push(o.id); }); });
+          SD.page().layers.forEach(l => { if (!l.visible || l.locked) return; l.objs.forEach(o => { if (o.locked || o.hidden) return; const b = M.aabb(o).slice(), cw = o.contour && o.contour.w > 0 ? o.contour.w : 0; if (cw) { b[0] -= cw; b[1] -= cw; b[2] += cw; b[3] += cw; } if (b[0] >= x0 && b[2] <= x1 && b[1] >= y0 && b[3] <= y1 && !ids.includes(o.id)) ids.push(o.id); }); });
           SD.setSel(ids);
+          const so = SD.selObjs();
+          if (so.length === 1 && so[0].contour && so[0].contour.w > 0 && so[0].type !== 'group') { SD.refresh(); SD.setTool('contour'); return; }   // Rahmen um Objekt samt Kontur: Kontur-Werkzeug
         }
         SD.refresh();
       } else if (d.type === 'scale') { SD.commit('Größe ändern'); }
