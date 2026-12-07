@@ -246,9 +246,13 @@
         { const A = run[0], B = run[run.length - 1], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1, tr = Math.min(run.length >> 2, Math.max(6, 3 * sw)); let md = 0;
           for (let q = tr; q < run.length - tr; q++) { const d = Math.abs((run[q][0] - A[0]) * dy - (run[q][1] - A[1]) * dx) / L; if (d > md) md = d; }
           if (md <= Math.max(1.0, 0.016 * L)) { beziers.push([A, A, B, B]); continue; } }
-        const R = run.length > 600 ? run.filter((_, q) => q % 2 === 0 || q === run.length - 1) : run;
+        // Anfang und Ende: Richtung aus den Rohpunkten (die Glättung rundet sonst die Ecke an), Mitte aus der geglätteten Kontur
+        const nI = (ib - ia + N) % N, dd = Math.min(Math.max(6, Math.round(1.5 * sw)), nI >> 2);
+        const mid = [Q[ja]]; for (let q = dd; q <= nI - dd; q++) mid.push(S[(ia + q) % N]); mid.push(Q[jb]);
+        const tg1 = nrm(sub(D[(ia + dd) % N], Q[ja])), tg2 = nrm(sub(D[(ib - dd + N) % N], Q[jb]));
+        const R = mid.length > 600 ? mid.filter((_, q) => q % 2 === 0 || q === mid.length - 1) : mid;
         if (R.length === 2) { beziers.push([R[0], R[0], R[1], R[1]]); continue; }
-        beziers.push(...fitRun(R, o.err));
+        beziers.push(...fitRun(R, o.err, (isFinite(tg1[0]) && isFinite(tg2[0])) ? [tg1, tg2] : null));
       }
     }
     if (!beziers.length) return null;
