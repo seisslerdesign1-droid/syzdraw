@@ -84,7 +84,7 @@ table.keys{border-collapse:collapse;width:100%}table.keys td{padding:3px 6px;bor
 .textedit{position:absolute;z-index:20;margin:0;padding:0;border:1px dashed #2a6df0;background:rgba(255,255,255,.6);resize:none;overflow:hidden;outline:none;white-space:pre-wrap;user-select:text;transform-origin:0 0}
 [data-lk],[data-lk] *{pointer-events:none!important}
 #svg.vm-outline #content *{fill:none!important;stroke:#222!important;stroke-width:1px!important;vector-effect:non-scaling-stroke;filter:none!important;mask:none!important}
-#svg.vm-outline #content image{display:inline}
+#svg.vm-outline #content image{display:inline;filter:grayscale(1) contrast(.5) brightness(1.55)!important}
 #svg.vm-normal #content,#svg.vm-pixel #content{shape-rendering:crispEdges}
 .menu-pop .mitem.dis{color:#aaa;pointer-events:none}
 .guide-prev{position:fixed;background:#18b5d8;z-index:90;pointer-events:none}
