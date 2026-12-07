@@ -60,7 +60,7 @@
     contour: '<rect x="7" y="7" width="6" height="6"/><rect x="3.5" y="3.5" width="13" height="13" rx="3" opacity=".6"/>',
     shadow: '<rect x="3" y="3" width="10" height="10"/><path d="M6 16h10V6" opacity=".55"/>',
     trans: '<rect x="3" y="3" width="14" height="14"/><path d="M3 9h14M3 14h14M9 3v14M14 3v14" opacity=".35"/>',
-    pipette: '<path d="M16 3.5a2 2 0 0 1 0 3L14 8.5 11.500 6 13.500 4a2 2 0 0 1 2.500-.5z"/><path d="M11 6.5L4 13.500V16h2.500l7-7"/>',
+    pipette: '<path d="M12.200 3.800l1.300-1.300a1.900 1.900 0 0 1 2.700 0l1.300 1.300a1.900 1.900 0 0 1 0 2.700l-1.300 1.300z"/><path d="M10.800 5.200l4 4"/><path d="M12 7l1 1-7.500 7.500-3 1.500 1.500-3L11 6z"/><path d="M5 12.500l2.500 2.500"/>',
     fill: '<path d="M4 11l6-7 6 6-6 6z"/><path d="M14.500 14c1 1.500 2 2.500 2 3.500a2 2 0 0 1-4 0c0-1 1-2 2-3.500z" fill="#c33" stroke="#c33"/>',
     chev: '<path d="M5 8l5 5 5-5"/>',
     plus: '<path d="M10 4v12M4 10h12"/>', minus: '<path d="M4 10h12"/>',
