@@ -724,6 +724,12 @@
     const x = e.clientX + 20, y = e.clientY + 22; tip.style.left = Math.min(x, innerWidth - 200) + 'px'; tip.style.top = Math.min(y, innerHeight - 80) + 'px'; tip.style.display = 'flex';
   }
   function hideTip() { if (tip) tip.style.display = 'none'; }
+  /* Mauszeiger nach dem Aufnehmen: Farbeimer mit einem Farbfeld der aufgenommenen Farbe (wie CorelDRAW) */
+  function bucketCursor(col) {
+    const rgb = U.toRgb(col).map(Math.round), c = 'rgb(' + rgb.join(',') + ')';
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M10 2 L18 10 L10 18 L2 10 Z' fill='#fff' stroke='#000' stroke-width='1.6' stroke-linejoin='round'/><path d='M4.2 10.2 L10 16 L15.8 10.2 Z' fill='#000'/><path d='M18 9 L21 6' stroke='#000' stroke-width='1.6'/><rect x='17' y='17' width='13' height='13' fill='${c}' stroke='#222' stroke-width='1'/><circle cx='23.5' cy='23.5' r='1.6' fill='#000'/></svg>`;
+    return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}") 10 10, copy`;
+  }
   const asDocMode = col => { const dm = SD.doc().colorMode === 'RGB' ? 'rgb' : 'cmyk'; return col && col.m !== dm ? U.toMode(col, dm) : col; };
 
   T.pipette = {
@@ -738,7 +744,7 @@
       if (!this.picked) {
         const r = sampleAt(e, p), id = SD.hitTop(e); let col = r && r.col, stroke = null;
         if (r && r.src === 'Füllung' && e.shiftKey) { const f = M.findObj(pg, id); let o = f && f.o; if (o && o.type === 'group') o = o.children[0]; stroke = o && o.stroke && o.stroke.col; col = stroke; }
-        if (col) { col = asDocMode(col); this.picked = col; S.fillCol = col; SD.emit('propchange'); SD.toast('Farbe aufgenommen: ' + U.colLabel(col) + ' – jetzt auf ein Objekt klicken (Umschalt: Umriss)'); SD.setCursor('copy'); }
+        if (col) { col = asDocMode(col); this.picked = col; S.fillCol = col; SD.emit('propchange'); SD.toast('Farbe aufgenommen: ' + U.colLabel(col) + ' – jetzt auf ein Objekt klicken (Umschalt: Umriss)'); SD.setCursor(bucketCursor(col)); }
         else if (r && r.wait) SD.toast('Bild wird geladen – gleich nochmal klicken.');
         else SD.toast('Dieses Objekt hat keine Farbe.');
       } else {
