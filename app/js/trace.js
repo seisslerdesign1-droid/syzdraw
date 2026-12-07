@@ -522,8 +522,8 @@
     const sli = (min, max, val) => h('input', { type: 'range', min, max, value: val });
     const P0 = PRE[autoT];
     const detail = sli(0, 100, P0[0]), dV = h('span', { class: 'pu' }, '' + P0[0]);
-    const smooth = sli(0, 100, P0[1]), smV = h('span', { class: 'pu' }, '' + P0[1]);
-    const edge = sli(0, 100, 0), edV = h('span', { class: 'pu' }, '0');
+    const smooth = sli(0, 100, P0[1]), _t1 = (smooth.title = 'Kurvenglättung: wie stark die fertige Kurve vereinfacht wird (weniger Knoten, weichere Linien)'), smV = h('span', { class: 'pu' }, '' + P0[1]);
+    const edge = sli(0, 100, 0), _t2 = (edge.title = 'Kantenglättung: macht die Pixelkanten im Bild weich, bevor nachgezeichnet wird (hilft gegen kleine Zacken)'), edV = h('span', { class: 'pu' }, '0');
     const colors = sli(2, 250, P0[2]), colV = h('span', { class: 'pu' }, '' + P0[2]);
     const corner = sli(20, 180, 100), coV = h('span', { class: 'pu' }, '100°');
     const dropBg = h('input', { type: 'checkbox' }), overlap = h('input', { type: 'checkbox', checked: true }), del = h('input', { type: 'checkbox', checked: true });
@@ -595,7 +595,7 @@
     const body = h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
       h('div', { style: 'display:flex;gap:10px' }, h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Original'), orig), h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Vektor-Ergebnis (Vorschau)'), res)),
       info,
-      SD.row('Bildtyp', ptype), SD.row('Farbmodus', mode), SD.row('Detail', sl(detail, dV)), SD.row('Glättung', sl(smooth, smV)), SD.row('Kantenglättung', sl(edge, edV)),
+      SD.row('Bildtyp', ptype), SD.row('Farbmodus', mode), SD.row('Detail', sl(detail, dV)), SD.row('Kurvenglättung', sl(smooth, smV)), SD.row('Kantenglättung', sl(edge, edV)),
       SD.row('Farbanzahl', sl(colors, colV)), SD.row('Ecken ab', sl(corner, coV)),
       SD.row('Vorschau in voller Auflösung (zum genauen Prüfen, langsamer)', fullPrev), SD.row('Hintergrundfarbe entfernen', dropBg), SD.row('Flächen überlappen (keine Lücken)', overlap), SD.row('Originalbild löschen', del));
     const dlg = SD.dialog({
