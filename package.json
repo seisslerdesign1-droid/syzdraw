@@ -20,14 +20,39 @@
     "appId": "de.seisslerdesign.syzdraw",
     "productName": "SyzDraw",
     "copyright": "SyzDraw",
-    "directories": { "buildResources": "build", "output": "dist" },
-    "files": ["main.js", "preload.js", "app/**/*", "build/icon.png"],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*",
+      "build/icon.png"
+    ],
     "fileAssociations": [
-      { "ext": "sdr", "name": "SyzDraw-Zeichnung", "description": "SyzDraw-Zeichnung", "role": "Editor" },
-      { "ext": "cdr", "name": "CorelDRAW-Datei", "description": "CorelDRAW-Datei (SyzDraw)", "role": "Editor" }
+      {
+        "ext": "sdr",
+        "name": "SyzDraw-Zeichnung",
+        "description": "SyzDraw-Zeichnung",
+        "role": "Editor"
+      },
+      {
+        "ext": "cdr",
+        "name": "CorelDRAW-Datei",
+        "description": "CorelDRAW-Datei (SyzDraw)",
+        "role": "Editor"
+      }
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico"
     },
     "nsis": {
@@ -46,18 +71,29 @@
       "uninstallerSidebar": "build/installerSidebar.bmp",
       "language": "1031",
       "deleteAppDataOnUninstall": false,
-      "artifactName": "SyzDraw-Setup-${version}.${ext}"
+      "artifactName": "SyzDraw-Setup-${version}.${ext}",
+      "include": "build/installer.nsh"
     },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "icon": "build/icon.png",
       "category": "Graphics",
       "maintainer": "SyzDraw <syzdraw@example.com>",
       "synopsis": "Vektorgrafik-Programm",
       "description": "SyzDraw – Vektorgrafik-Programm im Stil von CorelDRAW (.sdr, .cdr, SVG, PDF).",
-      "mimeTypes": ["application/x-syzdraw"]
+      "mimeTypes": [
+        "application/x-syzdraw"
+      ]
     },
-    "appImage": { "artifactName": "SyzDraw-${version}-x86_64.${ext}" },
-    "deb": { "artifactName": "syzdraw_${version}_amd64.${ext}", "packageName": "syzdraw" }
+    "appImage": {
+      "artifactName": "SyzDraw-${version}-x86_64.${ext}"
+    },
+    "deb": {
+      "artifactName": "syzdraw_${version}_amd64.${ext}",
+      "packageName": "syzdraw"
+    }
   }
 }

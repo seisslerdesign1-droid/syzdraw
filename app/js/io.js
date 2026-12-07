@@ -114,7 +114,7 @@
     let w = pw / U.PX_MM, h = ph / U.PX_MM;
     const k = Math.min(1, page.w * 0.9 / w, page.h * 0.9 / h); w *= k; h *= k;
     const o = M.baseObj('image', { asset: id, w, h, cx: page.w / 2, cy: page.h / 2, name });
-    o.stroke = null;
+    o.stroke = null; o.info = { mode: 'RGB', dpi: [72, 72], px: [pw, ph] };
     SD.addObj(o); SD.commit('Importieren'); SD.setTool('select');
   };
 

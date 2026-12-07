@@ -158,12 +158,14 @@
     const px = 0x28 + hs, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d'), id = ctx.createImageData(W, H), o = id.data;
     let pal = null;
-    if (bpp <= 8) { const nc = 1 << bpp; pal = b.subarray(px - nc * 3, px); }
+    const gray = bpp === 8 && hs <= 100; /* 8 Bit ohne Palette = Graustufen */
+    if (bpp <= 8 && !gray) { const nc = 1 << bpp; pal = b.subarray(px - nc * 3, px); }
     for (let y = 0; y < H; y++) {
-      const row = px + (bpp >= 24 ? H - 1 - y : y) * stride; /* 24/32 Bit: unterste Zeile zuerst (wie BMP) */
+      const row = px + (H - 1 - y) * stride; /* wie BMP: unterste Zeile zuerst */
       for (let x = 0; x < W; x++) {
         const q = (y * W + x) * 4; let r, g, bl, a = 255;
-        if (bpp === 8) { const v = b[row + x]; bl = pal[v * 3]; g = pal[v * 3 + 1]; r = pal[v * 3 + 2]; }
+        if (gray) { r = g = bl = b[row + x]; }
+        else if (bpp === 8) { const v = b[row + x]; bl = pal[v * 3]; g = pal[v * 3 + 1]; r = pal[v * 3 + 2]; }
         else if (bpp === 4) { const v = (b[row + (x >> 1)] >> (x & 1 ? 0 : 4)) & 15; bl = pal[v * 3]; g = pal[v * 3 + 1]; r = pal[v * 3 + 2]; }
         else if (bpp === 1) { const v = (b[row + (x >> 3)] >> (7 - (x & 7))) & 1; bl = pal[v * 3]; g = pal[v * 3 + 1]; r = pal[v * 3 + 2]; }
         else if (bpp === 24) { bl = b[row + x * 3]; g = b[row + x * 3 + 1]; r = b[row + x * 3 + 2]; }
@@ -173,7 +175,9 @@
       }
     }
     ctx.putImageData(id, 0, 0);
-    return { url: cv.toDataURL('image/png'), w: W, h: H };
+    const dx = u32(b, 0x5a) / 39370.08, dy = u32(b, 0x5e) / 39370.08, okd = v => v >= 1 && v <= 10000;
+    const mode = gray ? 'Graustufen' : bpp === 24 || bpp === 32 ? 'RGB' : bpp === 1 ? 'Schwarzweiß' : 'Palette';
+    return { url: cv.toDataURL('image/png'), w: W, h: H, bpp, mode, dpi: [okd(dx) ? Math.round(dx * 100) / 100 : 72, okd(dy) ? Math.round(dy * 100) / 100 : 72] };
   }
 
   /* ---------- Schriften ---------- */
@@ -261,13 +265,24 @@
     const bmpList = [];
     const bmpt = (function f(ns) { for (const n of ns) { if (n.kids) { if (n.t === 'bmpt') return n; const r = f(n.kids); if (r) return r; } } return null; })(tree);
     if (bmpt) for (const k of bmpt.kids) if (k.t.trim() === 'bmp') bmpList.push(k);
-    const assets = {}, bmpCache = {};
+    const assets = {}, bmpCache = {}, dimsCache = [], usage = {};
+    const bmpDims = async i => { if (dimsCache[i]) return dimsCache[i]; const k = bmpList[i], bd = await dataOf(k.f); return (dimsCache[i] = bd ? [u32(bd, k.off + 0x3e), u32(bd, k.off + 0x42)] : [0, 0]); };
+    /* Bitmap zum Bildobjekt: Seitenverhältnis des Bildkastens + Nummer; bei Gleichstand das erste noch nicht benutzte */
+    const pickBitmap = async (id, asp) => {
+      const n = bmpList.length; if (!n) return -1; if (n === 1) return 0;
+      const ds = []; for (let i = 0; i < n; i++) ds.push(await bmpDims(i));
+      const cand = []; ds.forEach((d, i) => { if (d[1] && Math.abs(d[0] / d[1] / asp - 1) < 0.015) cand.push(i); });
+      if (!cand.length) return id >= 0 ? Math.min(Math.max(id - 12, 0), n - 1) : (imgNoId++) % n;
+      if (cand.length === 1) return cand[0];
+      if (id >= 0 && cand.includes(id - 12)) return id - 12;
+      const free = cand.filter(i => !usage[i]), pick = (free.length ? free : cand)[0]; usage[pick] = 1; return pick;
+    };
     const bmpAsset = async idx => {
       if (idx < 0 || idx >= bmpList.length) return null;
       if (bmpCache[idx]) return bmpCache[idx];
       const k = bmpList[idx], bd = await dataOf(k.f); if (!bd) return null;
       const info = bitmapToUrl(bd.subarray(k.off, k.off + k.n)), id = 'a' + U.uid();
-      assets[id] = info.url; return (bmpCache[idx] = { id, w: info.w, h: info.h });
+      assets[id] = info.url; return (bmpCache[idx] = { id, w: info.w, h: info.h, bpp: info.bpp, mode: info.mode, dpi: info.dpi });
     };
 
     /* Seiten */
@@ -344,13 +359,13 @@
         let q = null; for (const k in args) for (const x of args[k]) if (x.length >= 16 && x.length < 400 && !q && u32(x, 0) === 0 && i32(x, 4) > 0 && i32(x, 8) > 0 && u32(x, 12) === 0) q = x;
         if (q) {
           const id = idArg ? u32(idArg, 0) : -1;
-          const idx = !bmpList.length ? -1 : id >= 0 ? Math.min(Math.max(id - 12, 0), bmpList.length - 1) : (bmpList.length === 1 ? 0 : (imgNoId++) % bmpList.length);
+          const idx = await pickBitmap(id, i32(q, 8) / (i32(q, 4) || 1));
           const bm = await bmpAsset(idx);
           if (bm) {
             const A = i32(q, 4), B = i32(q, 8), TL = T(0, A), TR = T(B, A), BL = T(0, 0);
             const w = Math.hypot(TR[0] - TL[0], TR[1] - TL[1]), h = Math.hypot(BL[0] - TL[0], BL[1] - TL[1]);
             const o = M.baseObj('image', { asset: bm.id, w, h, cx: (TR[0] + BL[0]) / 2, cy: (TR[1] + BL[1]) / 2, rot: Math.atan2(TR[1] - TL[1], TR[0] - TL[0]) * 180 / Math.PI });
-            o.stroke = null; return o;
+            o.stroke = null; o.info = { mode: bm.mode, dpi: bm.dpi, px: [bm.w, bm.h], bpp: bm.bpp }; return o;
           }
         }
       }
@@ -393,8 +408,12 @@
       }
       return out.reverse(); /* in der Datei steht oben zuerst */
     }
-    for (const pn of pageNodes) {
-      const sp = child(pn, 'spid'); if (sp && sp.f === masterIdx && masterIdx >= 0) continue;
+    const pageFiles = names.filter(n => /^page\d+\.dat$/i.test(n)).length;
+    let realNodes = pageNodes.filter(pn => { const sp = child(pn, 'spid'); return !(sp && sp.f === masterIdx && masterIdx >= 0); });
+    while (pageFiles && realNodes.length > pageFiles) { /* Hauptseite ohne Kennung: Knoten mit lgob zuerst entfernen */
+      const k = realNodes.findIndex(pn => pn.kids.some(x => x.t === 'lgob')); realNodes.splice(k >= 0 ? k : 0, 1);
+    }
+    for (const pn of realNodes) {
       const gobj = child(pn, 'gobj'); if (!gobj) continue;
       const page = M.newPage(pageNames[pages.length] || 'Seite ' + (pages.length + 1), PW / CU, PH / CU); page.layers = [];
       const layrs = gobj.kids.filter(k => k.t === 'layr');

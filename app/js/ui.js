@@ -347,11 +347,19 @@
       b('next', 'Nächste Seite', () => gotoPage(doc.cur + 1)), b('last', 'Letzte Seite', () => gotoPage(n - 1)), b('plus', 'Seite hinzufügen', () => run('page.add')));
     doc.pages.forEach((p, i) => {
       const t = h('div', { class: 'ptab' + (i === doc.cur ? ' on' : ''), onclick: () => gotoPage(i), ondblclick: () => run('page.rename') }, p.name);
-      t.addEventListener('contextmenu', e => { e.preventDefault(); gotoPage(i); const pop = buildMenuPop([['Seite nach dieser einfügen', 'page.add'], ['Seite vor dieser einfügen', 'page.addbefore'], ['Umbenennen…', 'page.rename'], ['Seite löschen', 'page.del'], ['Seiteneinrichtung…', 'page.setup']]); pop.style.cssText = `position:fixed;left:${e.clientX}px;bottom:${innerHeight - e.clientY}px`; pop.classList.add('ctx'); document.body.append(pop); });
+      t.addEventListener('contextmenu', e => { e.preventDefault(); gotoPage(i); const pop = buildMenuPop([['Seite nach dieser einfügen', 'page.add'], ['Seite vor dieser einfügen', 'page.addbefore'], ['Umbenennen…', 'page.rename'], ['Seite löschen', 'page.del'], ['Seiteneinrichtung…', 'page.setup']]); pop.style.cssText = `position:fixed;left:${Math.min(e.clientX, innerWidth - 250)}px;top:auto;bottom:${innerHeight - e.clientY}px`; pop.classList.add('ctx'); document.body.append(pop); });
       bar.append(t);
     });
   }
-  function gotoPage(i) { const doc = SD.doc(); const k = U.clamp(i, 0, doc.pages.length - 1); if (k === doc.cur) return; doc.cur = k; SD.setSel([]); SD.fitPage(); SD.refresh(); buildPageBar(); SD.emit('doc'); }
+  const pageViews = new WeakMap(); /* Ansicht (Zoom/Position) je Seite merken */
+  function gotoPage(i) {
+    const doc = SD.doc(), D = SD.cur(); const k = U.clamp(i, 0, doc.pages.length - 1); if (k === doc.cur) return;
+    pageViews.set(doc.pages[doc.cur], { ox: D.view.ox, oy: D.view.oy, z: D.view.z });
+    doc.cur = k; SD.setSel([]);
+    const pv = pageViews.get(doc.pages[k]);
+    if (pv) { D.view.ox = pv.ox; D.view.oy = pv.oy; D.view.z = pv.z; SD.emit('view'); } else SD.fitPage();
+    SD.refresh(); buildPageBar(); SD.emit('doc');
+  }
   SD.gotoPage = gotoPage;
   SD.on('doc', buildPageBar); SD.on('dirty', buildPageBar);
 
@@ -388,15 +396,19 @@
   function buildStatus() {
     const bar = $('#statusbar'); if (!SD.cur()) return;
     const sel = SD.selObjs(), D = SD.cur();
-    let txt;
+    let txt, imgInfo = '';
     if (!sel.length) txt = HINTS[S.tool] || '';
-    else if (sel.length === 1) { const f = M.findObj(SD.page(), sel[0].id); txt = typeName(sel[0]) + ' auf ' + (f ? f.layer.name : 'Ebene 1'); }
+    else if (sel.length === 1) {
+      const f = M.findObj(SD.page(), sel[0].id), o1 = sel[0];
+      if (o1.type === 'image') { const inf = o1.info || { mode: 'RGB', dpi: [72, 72] }; txt = `Bitmap (${inf.mode}) auf ${f ? f.layer.name : 'Ebene 1'}`; imgInfo = `${inf.dpi[0]} x ${inf.dpi[1]} dpi`; }
+      else txt = typeName(o1) + ' auf ' + (f ? f.layer.name : 'Ebene 1');
+    }
     else txt = sel.length + ' Objekte ausgewählt auf ' + SD.layer().name;
     const o = sel[0];
     const fillCol = o ? (o.fill ? (o.fill.t === 'solid' ? o.fill.col : o.fill.col) : null) : null;
     const strokeCol = o && o.stroke ? o.stroke.col : null;
     bar.innerHTML = '';
-    bar.append(h('span', { class: 'st-l' }, txt), h('span', { class: 'st-sp' }), h('span', { class: 'st-xy', id: 'xy' }, ''),
+    bar.append(h('span', { class: 'st-l' }, txt, imgInfo ? h('span', { style: 'margin-left:36px' }, imgInfo) : ''), h('span', { class: 'st-sp' }), h('span', { class: 'st-xy', id: 'xy' }, ''),
       h('span', { class: 'st-ind', title: 'Füllung – Doppelklick: Farbe wählen', style: 'cursor:pointer', ondblclick: () => pickStatus(false) }, h('i', { class: 'swatch', style: fillCol ? `background:${U.css(fillCol)}` : 'background:#fff url(data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'14\' height=\'14\'><path d=\'M1 13L13 1\' stroke=\'red\'/></svg>)' }), fillCol ? U.colLabel(fillCol) : 'Keine'),
       h('span', { class: 'st-ind', title: 'Kontur – Doppelklick: Farbe wählen', style: 'cursor:pointer', ondblclick: () => pickStatus(true) }, h('i', { class: 'swatch pen', style: strokeCol ? `background:${U.css(strokeCol)}` : 'background:#fff' }), strokeCol ? U.colLabel(strokeCol) + ' ' + R.fmt(o.stroke.w) : 'Keine'));
   }
