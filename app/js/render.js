@@ -327,6 +327,13 @@
     const [nw, ne, se, sw] = corners;
     return { nw, ne, se, sw, n: mid(nw, ne), e: mid(ne, se), s: mid(se, sw), w: mid(sw, nw), c: mid(nw, se) };
   };
+  /* Größenänderungs-Cursor passend zur Richtung des Griffs (auch bei gedrehten Objekten) */
+  R.handleCursor = function (hp, k) {
+    const a = R.m2s(hp[k][0], hp[k][1]), c = R.m2s(hp.c[0], hp.c[1]);
+    let ang = Math.atan2(a[1] - c[1], a[0] - c[0]) * 180 / Math.PI; ang = ((ang % 180) + 180) % 180;
+    const i = Math.round(ang / 45) % 4;
+    return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][i];
+  };
   R.renderOverlay = function () {
     const D = SD.cur(); if (!D) return;
     let s = '';
@@ -350,7 +357,7 @@
           s += `<path d="M${c[0] - 4} ${c[1] - 4}L${c[0] + 4} ${c[1] + 4}M${c[0] + 4} ${c[1] - 4}L${c[0] - 4} ${c[1] + 4}" stroke="#000" stroke-width="1"/>`;
           for (const k of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
             const p = P(k);
-            s += `<rect data-h="${k}" class="h-sq" x="${p[0] - HS / 2}" y="${p[1] - HS / 2}" width="${HS}" height="${HS}" fill="#000"/>`;
+            s += `<rect data-h="${k}" class="h-sq" x="${p[0] - HS / 2}" y="${p[1] - HS / 2}" width="${HS}" height="${HS}" fill="#000" style="cursor:${R.handleCursor(hp, k)}"/>`;
           }
         }
       } else {

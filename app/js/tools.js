@@ -65,6 +65,7 @@
         if (h.startsWith('rot-')) {
           drag = { type: 'rot', c: hp.c, a0: Math.atan2(p[1] - hp.c[1], p[0] - hp.c[0]), orig, ids: sel.map(o => o.id) };
         } else {
+          SD.setCursor(R.handleCursor(hp, h));
           const opp = { nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' }[h];
           drag = { type: 'scale', h, hp, anchor: e.shiftKey ? hp.c : hp[opp], handlePt: hp[h], orig, ids: sel.map(o => o.id), single: sel.length === 1 && sel[0].type !== 'group' && sel[0].type !== 'dim', alt: e.altKey, box: M.unionBox(sel) };
         }
@@ -92,6 +93,7 @@
       if (drag.type === 'move') {
         let dx = p[0] - drag.start[0], dy = p[1] - drag.start[1];
         if (!drag.moved && Math.hypot(sc[0] - drag.sc[0], sc[1] - drag.sc[1]) < 3) return;
+        if (!drag.moved) SD.setCursor('move');
         drag.moved = true;
         if (e.ctrlKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
         const b = drag.box, nb = [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy];
@@ -112,7 +114,7 @@
     up(e, p, sc) {
       if (!drag) return;
       const d = drag; drag = null;
-      SD.snapMark = null;
+      SD.snapMark = null; SD.setCursor('default');
       if (d.type === 'move') {
         if (d.moved) SD.commit('Verschieben');
         else { if (d.wasSel) { const D = SD.cur(); D.selMode = D.selMode === 'rotate' ? 'scale' : 'rotate'; } SD.refresh(); SD.emit('sel'); }
