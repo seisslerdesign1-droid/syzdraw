@@ -63,6 +63,23 @@
     });
     return x0 > x1 ? null : [x0, y0, x1, y1];
   };
+  /* Trifft der Punkt (Weltkoordinaten) den Schriftzug (fill) bzw. seine Kontur (Abstand w)? Gibt 0 = nichts, 1 = Schrift, 2 = nur Kontur */
+  R.textHit = function (o, p) {
+    if (!o.text) return 0;
+    const l = M.toLocal(o, p[0], p[1]), s = 20, cv = R.textHit._cv || (R.textHit._cv = document.createElement('canvas'));
+    cv.width = cv.height = 5; const c = cv.getContext('2d', { willReadFrequently: true }), L = R.textLayout(o);
+    const draw = (stroke) => {
+      c.clearRect(0, 0, 5, 5); c.setTransform(s, 0, 0, s, 2.5 - l[0] * s, 2.5 - l[1] * s);
+      c.font = R.fontStr(o, L.size); c.textAlign = o.align === 'center' ? 'center' : o.align === 'right' ? 'right' : 'left'; c.textBaseline = 'alphabetic';
+      const x = o.align === 'center' ? o.w / 2 : o.align === 'right' ? o.w : 0;
+      if (stroke) { c.lineJoin = 'round'; c.lineWidth = 2 * stroke; c.strokeStyle = '#000'; }
+      c.fillStyle = '#000';
+      L.lines.forEach((ln, i) => { if (stroke) c.strokeText(ln, x, i * L.lh + L.size * 0.82); c.fillText(ln, x, i * L.lh + L.size * 0.82); });
+      return c.getImageData(2, 2, 1, 1).data[3] > 60;
+    };
+    if (draw(0)) return 1;
+    return o.contour && o.contour.w > 0 && draw(o.contour.w / Math.max(0.0001, Math.min(o.fx || 1, o.fy || 1))) ? 2 : 0;
+  };
   R.inkAabb = function (o) {
     const q = R.inkLocal(o); if (!q) return M.aabb(o);
     const c = [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]].map(p => M.toWorld(o, p[0], p[1]));
@@ -255,7 +272,7 @@
         const t = n > 1 ? (i - 1) / (n - 1) : 1, rgb = A.map((v, k) => Math.round(B[k] + (v - B[k]) * t));
         const cl = Object.assign({}, o, { fill: { t: 'solid', col: { m: 'rgb', v: rgb } }, shadow: null, trans: null, opacity: 1, clip: null, contour: null,
           stroke: { col: { m: 'rgb', v: rgb }, w: 2 * c.w * i / n / Math.max(0.0001, Math.min(o.fx || 1, o.fy || 1)), dash: 'solid', cap: c.join === 'miter' ? 'butt' : 'round', join: c.join === 'miter' ? 'miter' : 'round' } });
-        pre += `<g transform="${M.xf(o)}"${o.opacity < 1 ? ` opacity="${o.opacity}"` : ''}>${geomMarkup(cl, defs, ctx)}</g>`;
+        pre += `<g class="ctr" transform="${M.xf(o)}"${o.opacity < 1 ? ` opacity="${o.opacity}"` : ''}>${geomMarkup(cl, defs, ctx)}</g>`;
       }
     }
     if (o.shadow && o.shadow.on !== false && o.shadow.edge && o.type !== 'dim') {

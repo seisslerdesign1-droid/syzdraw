@@ -111,7 +111,7 @@
     down(e, p) { const o = selectUnder(e) || selOne(); if (!o || o.type === 'dim' || o.type === 'group') { this.d = null; return; } this.d = { o, p0: p, c: o.contour ? Object.assign({}, o.contour) : null }; },
     move(e, p) {
       const d = this.d; if (!d) return;
-      const b = M.aabb(d.o); let w = distToBox(b, p);
+      const b = R.inkAabb(d.o); let w = distToBox(b, p);
       if (w < px(2)) return;
       w = U.round(w, 2);
       const c = d.c || { steps: 1, join: 'round', col: S.contourCol || { m: 'rgb', v: [200, 20, 20] } };
@@ -125,8 +125,13 @@
     const t = S.tool;
     if (t === 'fill') return ovFor('fill');
     if (t === 'trans') return ovFor('trans');
+    if (t === 'contour') {
+      const o = selOne(); if (!o || !o.contour || !(o.contour.w > 0)) return '';
+      const b = R.inkAabb(o), w = o.contour.w, x0 = b[0] - w, y0 = b[1] - w, x1 = b[2] + w, y1 = b[3] + w, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+      return [[x0, y0], [mx, y0], [x1, y0], [x0, my], [x1, my], [x0, y1], [mx, y1], [x1, y1]].map(q => { const s = R.m2s(q[0], q[1]); return `<rect x="${s[0] - 4}" y="${s[1] - 4}" width="8" height="8" fill="#000"/>`; }).join('');
+    }
     return '';
   };
-  SD.on('sel', () => { if (['fill', 'trans', 'shadow'].includes(S.tool)) R.renderOverlay(); });
-  SD.on('tool', () => { if (['fill', 'trans', 'shadow'].includes(S.tool)) R.renderOverlay(); });
+  SD.on('sel', () => { if (['fill', 'trans', 'shadow', 'contour'].includes(S.tool)) R.renderOverlay(); });
+  SD.on('tool', () => { if (['fill', 'trans', 'shadow', 'contour'].includes(S.tool)) R.renderOverlay(); });
 })(window.SD);

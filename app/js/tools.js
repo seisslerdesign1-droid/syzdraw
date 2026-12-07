@@ -76,6 +76,23 @@
         }
         return;
       }
+      if (!e.shiftKey) {   // Klick direkt auf eine Kontur: Kontur-Werkzeug mit diesem Objekt
+        const els = document.elementsFromPoint(e.clientX, e.clientY), selq = '#content [data-layer] > g[data-id]';
+        let cid = null;
+        const pg0 = SD.page();
+        for (let li = pg0.layers.length - 1; li >= 0 && !cid; li--) {
+          const L0 = pg0.layers[li]; if (!L0.visible || L0.locked) continue;
+          for (let k = L0.objs.length - 1; k >= 0; k--) {
+            const o = L0.objs[k]; if (o.hidden || o.locked || !o.contour || !(o.contour.w > 0)) continue;
+            if (o.type === 'text') { const h = R.textHit(o, p); if (h === 2) { cid = o.id; break; } if (h === 1) break; }
+            else {
+              const g = els.find(el => el.closest && el.closest(selq) && el.closest(selq).getAttribute('data-id') === o.id);
+              if (g && g.closest('.ctr')) { const top = els.find(el => el.closest && el.closest(selq)); if (top && top.closest(selq).getAttribute('data-id') === o.id && top.closest('.ctr')) { cid = o.id; break; } }
+            }
+          }
+        }
+        if (cid) { SD.setSel([cid]); SD.setTool('contour'); return; }
+      }
       let id = SD.topAt ? SD.topAt(e, p) : SD.hitTop(e);
       if (!id && sel.length && !e.shiftKey) {   // Klick in die Fläche eines markierten Objekts: verschieben
         const bb = M.unionBox(sel), t = 3 / D.view.z;
