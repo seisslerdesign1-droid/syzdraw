@@ -288,6 +288,35 @@
       u = URL.createObjectURL(new Blob([a], { type: mime || 'image/png' })); blobCache.set(src, u); return u;
     } catch (e) { return src; }
   };
+  /* Schnelles Neuzeichnen während des Ziehens: nur die bewegten Objekte ersetzen, Rest der Seite bleibt stehen */
+  R.renderFast = function (ids, tf) {
+    const D = SD.cur(); if (!D || !ids || !ids.length || !gContent.firstChild) return false;
+    if (tf) {   /* Verschieben/Drehen: vorhandene Knoten nur transformieren – kein neues Markup */
+      const els = [];
+      for (const id of ids) { const el = gContent.querySelector('g[data-id="' + id + '"]'); if (!el) return false; els.push(el); }
+      for (const el of els) { if (el._tf0 === undefined) el._tf0 = el.getAttribute('transform') || ''; el.setAttribute('transform', tf + (el._tf0 ? ' ' + el._tf0 : '')); }
+      R._lastBody = null; R._lastDefs = null;
+      R.renderOverlay(); R.renderRulers();
+      return true;
+    }
+    const doc = D.doc, page = doc.pages[doc.cur], v = D.view, ctx = { defs: [], doc, hit: true, z: v.z, frames: true }, reps = [];
+    for (const id of ids) {
+      const f = M.findObj(page, id); if (!f || f.o.hidden) return false;
+      const el = gContent.querySelector('g[data-id="' + id + '"]'); if (!el) return false;
+      if (el.parentElement && el.parentElement.closest('g[data-id]')) return false;   /* Objekt in Gruppe/PowerClip: komplett neu */
+      reps.push([el, R.objMarkup(f.o, ctx)]);
+    }
+    const defs = ctx.defs.join('');
+    if (defs) {
+      defs.replace(/ id="([^"]+)"/g, (m, i) => { const old = defsEl.querySelector('[id="' + i + '"]'); if (old) old.remove(); return m; });
+      defsEl.insertAdjacentHTML('beforeend', defs);
+    }
+    for (const [el, mk] of reps) el.outerHTML = mk;
+    R._lastBody = null; R._lastDefs = null;   /* nächster vollständiger Aufbau erzwingt frisches Zeichnen */
+    R.renderOverlay(); R.renderRulers();
+    if (SD.afterRender) SD.afterRender();
+    return true;
+  };
   R.render = function (opts) {
     const D = SD.cur(); if (!D) return;
     const doc = D.doc, page = doc.pages[doc.cur], v = D.view;

@@ -105,7 +105,7 @@
         if (!e.ctrlKey) { const d = SD.snapDelta(nb, drag.lines); dx += d[0]; dy += d[1]; } else SD.snapMark = null;
         drag.ids.forEach((id, i) => { const f = M.findObj(pg, id); if (!f) return; SD.restoreObj(f.o, drag.orig[i]); M.translate(f.o, dx, dy); });
         drag.dx = dx; drag.dy = dy;
-        SD.refresh(); SD.emit('sel');
+        SD.refreshFast(drag.ids, 'translate(' + dx + ' ' + dy + ')'); SD.emit('sel');
       } else if (drag.type === 'marquee') {
         drag.cur = p; SD.setTmp([], marqueeOv(drag.start, p));
       } else if (drag.type === 'scale') doScale(e, p, pg);
@@ -113,7 +113,7 @@
         let da = U.deg(Math.atan2(p[1] - drag.c[1], p[0] - drag.c[0]) - drag.a0);
         if (e.ctrlKey) da = Math.round(da / 15) * 15;
         drag.ids.forEach((id, i) => { const f = M.findObj(pg, id); if (!f) return; SD.restoreObj(f.o, drag.orig[i]); M.rotateAbout(f.o, drag.c[0], drag.c[1], da); });
-        drag.da = da; SD.refresh(); SD.emit('sel');
+        drag.da = da; SD.refreshFast(drag.ids, 'rotate(' + da + ' ' + drag.c[0] + ' ' + drag.c[1] + ')'); SD.emit('sel');
       }
     },
     up(e, p, sc) {
@@ -179,7 +179,7 @@
       if (Math.abs(sx) < 0.01) sx = 0.01; if (Math.abs(sy) < 0.01) sy = 0.01;
       d.ids.forEach((id, i) => { const f = M.findObj(pg, id); if (!f) return; SD.restoreObj(f.o, d.orig[i]); M.scaleWorld(f.o, A[0], A[1], sx, sy); });
     }
-    SD.refresh(); SD.emit('sel');
+    SD.refreshFast(d.ids); SD.emit('sel');
   }
 
   /* =============== Freihandauswahl =============== */

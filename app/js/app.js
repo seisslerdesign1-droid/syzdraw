@@ -52,6 +52,7 @@
     SD.emit('docs'); SD.emit('doc'); SD.refresh();
   };
   SD.refresh = function () { R.render(); SD.emit('refresh'); };
+  SD.refreshFast = function (ids, tf) { if (R.renderFast(ids, tf)) SD.emit('refresh'); else SD.refresh(); };
 
   /* ---------- Auswahl ---------- */
   SD.selObjs = function () {
