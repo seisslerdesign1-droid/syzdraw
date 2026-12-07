@@ -106,15 +106,34 @@
 
   /* ---------- Kontur (Umriss in Abstand) ---------- */
   function distToBox(b, p) { const dx = Math.max(b[0] - p[0], 0, p[0] - b[2]), dy = Math.max(b[1] - p[1], 0, p[1] - b[3]); return Math.hypot(dx, dy); }
+  function contourHandles(o) {
+    if (!o || !o.contour || !(o.contour.w > 0)) return null;
+    const b = R.inkAabb(o), w = o.contour.w, x0 = b[0] - w, y0 = b[1] - w, x1 = b[2] + w, y1 = b[3] + w, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    return { pts: { nw: [x0, y0], n: [mx, y0], ne: [x1, y0], w: [x0, my], e: [x1, my], sw: [x0, y1], s: [mx, y1], se: [x1, y1] } };
+  }
   T.contour = {
     cursor: 'crosshair', d: null,
     down(e, p) {
+      const hs = contourHandles(selOne());
+      if (hs) {
+        const r = px(8), k = Object.keys(hs.pts).find(k => Math.hypot(p[0] - hs.pts[k][0], p[1] - hs.pts[k][1]) < r);
+        if (k) { const opp = { nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' }[k]; this.d = { o: selOne(), sc: true, h: k, A: hs.pts[opp], H: hs.pts[k], orig: U.clone(selOne()) }; return; }
+      }
       const cur = selOne(), cb = cur && R.inkAabb(cur), cw = cur && cur.contour ? cur.contour.w : 0, onCur = cb && p[0] >= cb[0] - cw - px(4) && p[0] <= cb[2] + cw + px(4) && p[1] >= cb[1] - cw - px(4) && p[1] <= cb[3] + cw + px(4);
       if (!SD.hitTop(e) && !onCur) { this.d = null; SD.setSel([]); SD.setTool('select'); return; }   // Klick ins Leere: zurück zum Auswahl-Werkzeug
       const o = selectUnder(e) || selOne(); if (!o || o.type === 'dim' || o.type === 'group') { this.d = null; return; } if (o.contour && o.contour.w > 0) { this.d = { o, p0: p, mv: true, orig: U.clone(o) }; return; }   // Kontur schon gesetzt: Ziehen verschiebt das Objekt
       this.d = { o, p0: p, c: null }; },
     move(e, p) {
       const d = this.d; if (!d) return;
+      if (d.sc) {
+        const h = d.h, dirX = h.includes('e') ? 1 : h.includes('w') ? -1 : 0, dirY = h.includes('s') ? 1 : h.includes('n') ? -1 : 0;
+        let sx = dirX ? (p[0] - d.A[0]) / ((d.H[0] - d.A[0]) || 1e-6) : 1, sy = dirY ? (p[1] - d.A[1]) / ((d.H[1] - d.A[1]) || 1e-6) : 1;
+        if (dirX && dirY && (e.ctrlKey || S.lock)) { const m = Math.abs(sx) > Math.abs(sy) ? sx : sy; sx = sy = m; }
+        sx = Math.max(0.02, sx); sy = Math.max(0.02, sy);
+        SD.restoreObj(d.o, d.orig); M.scaleWorld(d.o, d.A[0], d.A[1], sx, sy);
+        if (d.orig.contour) d.o.contour = Object.assign({}, d.orig.contour, { w: U.round(d.orig.contour.w * (sx + sy) / 2, 3) });
+        d.moved = true; SD.refresh(); SD.emit('sel'); SD.emit('propchange'); return;
+      }
       if (d.mv) {
         const dx = p[0] - d.p0[0], dy = p[1] - d.p0[1]; if (!d.moved && Math.hypot(dx, dy) < px(3)) return;
         SD.restoreObj(d.o, d.orig); M.translate(d.o, dx, dy); d.moved = true; SD.refresh(); SD.emit('sel'); return;
@@ -126,7 +145,7 @@
       d.o.contour = Object.assign({}, c, { w });
       d.moved = true; SD.refresh(); SD.emit('propchange');
     },
-    up() { const d = this.d; this.d = null; if (d && d.mv) { if (d.moved) SD.commit('Verschieben'); else SD.refresh(); return; } if (d && d.moved) { if (d.o.contour) S.contourCol = d.o.contour.col; SD.commit('Kontur'); } else SD.refresh(); }
+    up() { const d = this.d; this.d = null; if (d && d.sc) { if (d.moved) SD.commit('Größe ändern'); else SD.refresh(); return; } if (d && d.mv) { if (d.moved) SD.commit('Verschieben'); else SD.refresh(); return; } if (d && d.moved) { if (d.o.contour) S.contourCol = d.o.contour.col; SD.commit('Kontur'); } else SD.refresh(); }
   };
 
   SD.fxOverlay = () => {

@@ -189,7 +189,7 @@
       const wc = M.toWorld(o0, lc[0], lc[1]);
       M.scaleLocal(o, Math.abs(sx), Math.abs(sy));
       o.cx = wc[0]; o.cy = wc[1];
-      if (sx < 0) o.fx = -(o0.fx || 1); if (sy < 0) o.fy = -(o0.fy || 1);
+      if (sx < 0) o.fx = -(o.fx || 1); if (sy < 0) o.fy = -(o.fy || 1);
       if (o.type === 'text' && o.mode === 'paragraph') { SD.R.syncText(o); }
     } else {
       const A = d.anchor, H = d.handlePt;

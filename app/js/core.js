@@ -281,6 +281,9 @@ window.SD = window.SD || {};
       M.subpaths(o).forEach(s => s.nodes.forEach(p => { p.x *= sx; p.y *= sy; if (p.i) p.i = [p.i[0] * sx, p.i[1] * sy]; if (p.o) p.o = [p.o[0] * sx, p.o[1] * sy]; }));
     }
     if (o.type === 'shape' && o.shape === 'rect' && o.rr) { /* Eckenradien bleiben absolut */ }
+    if (o.type === 'text' && o.mode === 'artistic' && Math.abs(sx - sy) > 1e-6 * Math.max(sx, sy)) {   // freies Dehnen: Schrift strecken, Größe bleibt
+      o.fx = (o.fx || 1) * sx; o.fy = (o.fy || 1) * sy; return;
+    }
     if (o.type === 'text') { if (o.mode === 'artistic') o.size *= (sx + sy) / 2; }
     if (o.type === 'table') { o.colW = o.colW.map(v => v * sx); o.rowH = o.rowH.map(v => v * sy); }
     o.w *= sx; o.h *= sy;

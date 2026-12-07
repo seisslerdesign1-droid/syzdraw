@@ -428,9 +428,11 @@
   };
   /* Größenänderungs-Cursor passend zur Richtung des Griffs (auch bei gedrehten Objekten) */
   R.handleCursor = function (hp, k) {
-    const a = R.m2s(hp[k][0], hp[k][1]), c = R.m2s(hp.c[0], hp.c[1]);
-    let ang = Math.atan2(a[1] - c[1], a[0] - c[0]) * 180 / Math.PI; ang = ((ang % 180) + 180) % 180;
-    const i = Math.round(ang / 45) % 4;
+    const base = { e: 0, w: 0, se: 45, nw: 45, s: 90, n: 90, sw: 135, ne: 135 }[k];
+    if (base == null) return 'default';
+    const a = R.m2s(hp.nw[0], hp.nw[1]), b = R.m2s(hp.ne[0], hp.ne[1]);
+    const rot = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+    const ang = (((base + rot) % 180) + 180) % 180, i = Math.round(ang / 45) % 4;
     return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][i];
   };
   R.renderOverlay = function () {
