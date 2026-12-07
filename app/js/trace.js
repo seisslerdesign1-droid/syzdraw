@@ -209,16 +209,20 @@
     for (let j = 0; j < m; j++) {
       const A = Q[j], B = Q[(j + 1) % m], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1; let md = 0, i = K[j]; const ie = K[(j + 1) % m];
       let cntI = 0; const nI = ((ie - i + N) % N), trim = Math.min(5, nI >> 2); for (i = (i + 1) % N; i !== ie; i = (i + 1) % N) { cntI++; if (cntI <= trim || cntI > nI - trim) continue; const d = Math.abs((D[i][0] - A[0]) * dy - (D[i][1] - A[1]) * dx) / L; if (d > md) md = d; }
-      straight[j] = md <= Math.max(1.2, 0.5 * o.rdpEps) && L >= 3;
+      straight[j] = md <= Math.max(1.0, 0.016 * L) && L >= 3;
     }
     const kk = Math.max(6, Math.round(o.longLen * 1.6));                 // Messabstand für den Richtungswechsel
-    const angAt = (i0, k) => { const a = sub(D[i0], D[(i0 - k + N * 4) % N]), b = sub(D[(i0 + k) % N], D[i0]); if (len(a) < 1e-6 || len(b) < 1e-6) return 3; return Math.acos(Math.max(-1, Math.min(1, dot(nrm(a), nrm(b))))); };
-    const kA = Math.max(3, Math.round(kk * 0.4));
+    let S1 = D; for (let it = 0; it < 2; it++) { const T = new Array(N); for (let i = 0; i < N; i++) { let x = 0, y = 0; for (let k = -2; k <= 2; k++) { const p = S1[(i + k + N * 4) % N]; x += p[0]; y += p[1]; } T[i] = [x / 5, y / 5]; } S1 = T; }
+    const angAt = (i0, k) => { const a = sub(S1[i0], S1[(i0 - k + N * 4) % N]), b = sub(S1[(i0 + k) % N], S1[i0]); if (len(a) < 1e-6 || len(b) < 1e-6) return 3; return Math.acos(Math.max(-1, Math.min(1, dot(nrm(a), nrm(b))))); };
+    const kA = Math.max(6, Math.round(sw * 1.3)), kB = kA * 2;
     for (let j = 0; j < m; j++) {
-      const i0 = K[j], ang = angAt(i0, kk), ang1 = angAt(i0, kA);
+      // Ecke = Richtungswechsel, der schon auf kleinem Abstand fast vollständig da ist; Rundung = Wechsel wächst mit dem Abstand
+      let i0 = K[j], best = 0, bi = i0;
+      for (let q = -3; q <= 3; q++) { const ii = (K[j] + q + N) % N, a = angAt(ii, kA); if (a > best) { best = a; bi = ii; } }
+      const ang1 = best, ang2 = angAt(bi, kB);
       const LL = Math.max(12, o.longLen * 2.5), sp = straight[(j - 1 + m) % m] && segL[(j - 1 + m) % m] >= LL, sn = straight[j] && segL[j] >= LL;
-      const sharp = ang1 >= 0.65 * ang;                       // Winkel wächst nicht mit dem Messabstand -> echte Ecke, sonst Kurve
-      if ((sharp && (ang > th || ang > 1.2)) || (sp && sn && ang > 0.22) || ((sp || sn) && ang > 0.9 && sharp)) corner[j] = true;
+      const sharp = ang1 >= 0.6 * ang2 && ang1 > 0.45;
+      if ((sharp && (ang2 > th * 0.8 || ang2 > 0.65)) || (sp && sn && ang1 > 0.22 && sharp)) corner[j] = true;
     }
     // fast waagerechte / senkrechte gerade Kanten exakt ausrichten
     for (let j = 0; j < m; j++) {
@@ -226,7 +230,6 @@
       if (Math.abs(dy) <= 0.06 * L) { const y = (A[1] + B[1]) / 2; Q[j] = [A[0], y]; Q[k] = [B[0], y]; }
       else if (Math.abs(dx) <= 0.06 * L) { const x = (A[0] + B[0]) / 2; Q[j] = [x, A[1]]; Q[k] = [x, B[1]]; }
     }
-    if (o.dbg) console.log('DBG ' + Q.map((q, j) => Math.round(q[0]) + ',' + Math.round(q[1]) + (corner[j] ? 'C' : '') + (straight[j] ? 's' : '')).join(' '));
     let cidx = []; for (let j = 0; j < m; j++) if (corner[j]) cidx.push(j);
     if (cidx.length === 1) { corner[(cidx[0] + (m >> 1)) % m] = true; cidx = []; for (let j = 0; j < m; j++) if (corner[j]) cidx.push(j); }
     const beziers = [];
@@ -240,9 +243,9 @@
         const ja = cidx[c], jb = cidx[(c + 1) % cidx.length], gap = (jb - ja + m) % m || m;
         if (gap === 1 && straight[ja]) { beziers.push([Q[ja], Q[ja], Q[jb], Q[jb]]); continue; }
         const ia = K[ja], ib = K[jb], run = []; let i = ia; run.push(Q[ja]); i = (i + 1) % N; while (i !== ib) { run.push(S[i]); i = (i + 1) % N; } run.push(Q[jb]);
-        { const A = run[0], B = run[run.length - 1], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1, tr = Math.min(6, run.length >> 2); let md = 0;
+        { const A = run[0], B = run[run.length - 1], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1, tr = Math.min(run.length >> 2, Math.max(6, 3 * sw)); let md = 0;
           for (let q = tr; q < run.length - tr; q++) { const d = Math.abs((run[q][0] - A[0]) * dy - (run[q][1] - A[1]) * dx) / L; if (d > md) md = d; }
-          if (md <= Math.max(1.2, 0.5 * o.rdpEps)) { beziers.push([A, A, B, B]); continue; } }
+          if (md <= Math.max(1.0, 0.016 * L)) { beziers.push([A, A, B, B]); continue; } }
         const R = run.length > 600 ? run.filter((_, q) => q % 2 === 0 || q === run.length - 1) : run;
         if (R.length === 2) { beziers.push([R[0], R[0], R[1], R[1]]); continue; }
         beziers.push(...fitRun(R, o.err));
