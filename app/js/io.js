@@ -159,8 +159,19 @@
     return out;
   }
   IO.exportDoc = async function (fmt, opts) {
-    const D = SD.cur(), doc = D.doc, base = (D.file || doc.name).replace(/\.(sdr|txt)$/gi, '');
-    const pages = opts.all ? doc.pages : [doc.pages[doc.cur]];
+    const D = SD.cur(), doc = D.doc; let base = (D.file || doc.name).replace(/\.(sdr|txt)$/gi, '');
+    let pages = opts.all ? doc.pages : [doc.pages[doc.cur]];
+    let base2 = base;
+    if (opts.sel) { /* nur die markierten Objekte, zugeschnitten auf ihren Umfang */
+      const sel = SD.selObjs();
+      if (sel.length) {
+        const bb = M.unionBox(sel), L = M.newLayer('Auswahl');
+        L.objs = sel.map(o => { const c = U.clone(o); M.translate(c, -bb[0], -bb[1]); return c; });
+        const pg = M.newPage('Auswahl', Math.max(bb[2] - bb[0], 0.1), Math.max(bb[3] - bb[1], 0.1)); pg.layers = [L]; pg.curLayer = 0;
+        pages = [pg]; base2 = base + '-Auswahl';
+      }
+    }
+    base = base2;
     const multi = pages.length > 1;
     try {
       if (fmt === 'svg') {

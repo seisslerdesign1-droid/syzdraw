@@ -439,10 +439,12 @@
     if (typeof fmt0 === 'string') fmt.value = fmt0;
     const dpi = h('select', {}, [72, 96, 150, 300, 600].map(v => h('option', { value: v }, v + ' dpi'))); dpi.value = 300;
     const bg = h('input', { type: 'checkbox', checked: true }), all = h('select', {}, h('option', { value: 'cur' }, 'Aktuelle Seite'), h('option', { value: 'all' }, 'Alle Seiten'));
+    const hasSel = SD.selObjs().length > 0;
+    const onlySel = h('input', { type: 'checkbox', checked: hasSel, disabled: !hasSel });
     const note = h('div', { class: 'note' }, '');
-    const upd = () => { const v = fmt.value; dpi.disabled = v === 'svg'; bg.disabled = v === 'jpg' || v === 'pdf'; note.textContent = v === 'pdf' ? 'Hinweis: Formen, Kurven und Text bleiben im PDF Vektoren. Verläufe, Schatten, Transparenzverläufe und Bilder werden mit 300 dpi eingebettet.' : ''; };
-    fmt.onchange = upd; upd();
-    SD.dialog({ title: 'Exportieren', width: 400, body: [row('Format', fmt), row('Auflösung', dpi), row('Weißer Hintergrund', bg), row('Seiten', all), note], buttons: [{ label: 'Abbrechen' }, { label: 'Exportieren', primary: true, onclick: () => { SD.IO.exportDoc(fmt.value, { dpi: +dpi.value, bg: bg.checked, all: all.value === 'all' }); } }] });
+    const upd = () => { const v = fmt.value; all.disabled = onlySel.checked; dpi.disabled = v === 'svg'; bg.disabled = v === 'jpg' || v === 'pdf'; note.textContent = v === 'pdf' ? 'Hinweis: Formen, Kurven und Text bleiben im PDF Vektoren. Verläufe, Schatten, Transparenzverläufe und Bilder werden mit 300 dpi eingebettet.' : ''; };
+    fmt.onchange = upd; onlySel.onchange = upd; upd();
+    SD.dialog({ title: 'Exportieren', width: 400, body: [row('Format', fmt), row('Auflösung', dpi), row('Weißer Hintergrund', bg), row(hasSel ? 'Nur Auswahl (' + SD.selObjs().length + ' Objekt' + (SD.selObjs().length > 1 ? 'e' : '') + ')' : 'Nur Auswahl', onlySel), row('Seiten', all), note], buttons: [{ label: 'Abbrechen' }, { label: 'Exportieren', primary: true, onclick: () => { SD.IO.exportDoc(fmt.value, { dpi: +dpi.value, bg: bg.checked, all: all.value === 'all', sel: onlySel.checked }); } }] });
   };
   A['file.pdf'] = () => A['file.export']('pdf');
   A['file.print'] = () => {
