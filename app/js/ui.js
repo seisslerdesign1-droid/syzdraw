@@ -158,7 +158,6 @@
     { id: 'crop', tools: [['crop', 'Beschneiden', ''], ['eraser', 'Radierer', 'X']] },
     { id: 'zoom', tools: [['zoom', 'Zoom', 'Z'], ['pan', 'Schwenken', 'H']] },
     { id: 'curve', tools: [['freehand', 'Freihand', 'F5'], ['line2', '2-Punkt-Linie', ''], ['bezier', 'Bézier', ''], ['pen', 'Stift', ''], ['bspline', 'B-Spline', ''], ['polyline', 'Polylinie', ''], ['curve3', '3-Punkt-Kurve', '']] },
-    { id: 'brush', tools: [['brush', 'Malpinsel', 'J']] },
     { id: 'shape', tools: [['rect', 'Rechteck', 'F6'], ['ellipse', 'Ellipse', 'F7'], ['polygon', 'Polygon', 'Y'], ['star', 'Stern', ''], ['triangle', 'Dreieck', ''], ['arrow', 'Pfeil', ''], ['heart', 'Herz', '']] },
     { id: 'text', tools: [['text', 'Text', 'F8'], ['table', 'Tabelle', '']] },
     { id: 'dim', tools: [['dim_par', 'Parallele Bemaßung', ''], ['dim_hv', 'Horizontale oder vertikale Bemaßung', ''], ['dim_angle', 'Winkelbemaßung', ''], ['dim_seg', 'Segmentbemaßung', ''], ['callout', '2-Segment-Beschriftungslinie', '']] },
@@ -582,7 +581,7 @@
     const rows = [['Strg+N / O / S', 'Neu / Öffnen / Speichern'], ['Strg+E / I / P', 'Exportieren / Importieren / Drucken'], ['Strg+Z / Strg+Umschalt+Z', 'Rückgängig / Wiederholen'], ['Strg+C / X / V / D', 'Kopieren / Ausschneiden / Einfügen / Duplizieren'],
       ['Strg+G / U', 'Gruppieren / Gruppierung aufheben'], ['Strg+L / K / Q', 'Kombinieren / Auflösen / In Kurven'], ['Strg+Umschalt+A', 'Ausrichten und verteilen'], ['Alt+F7 bis F10', 'Transformation (Position, Drehen, Skalieren, Größe)'],
       ['L R T B E C P', 'Links, rechts, oben, unten, horizontal mittig, vertikal mittig, auf Seitenmitte'], ['F4 / Umschalt+F4 / Umschalt+F2', 'Alle Objekte / ganze Seite / Auswahl'],
-      ['F5 / F6 / F7 / F8 / F10', 'Freihand / Rechteck / Ellipse / Text / Form'], ['Z / H / X / J / Y', 'Zoom / Schwenken / Radierer / Malpinsel / Polygon'], ['Leertaste', 'Zwischen Auswahl und letztem Werkzeug wechseln'],
+      ['F5 / F6 / F7 / F8 / F10', 'Freihand / Rechteck / Ellipse / Text / Form'], ['Z / H / X / Y', 'Zoom / Schwenken / Radierer / Polygon'], ['Leertaste', 'Zwischen Auswahl und letztem Werkzeug wechseln'],
       ['Pfeiltasten', 'Auswahl verschieben (Umschalt: größere Schritte)'], ['Bild auf / ab', 'Vorherige / nächste Seite'], ['Strg+Bild auf/ab, Umschalt+Bild auf/ab', 'Anordnen: eine Ebene / ganz nach vorn bzw. hinten']];
     SD.dialog({ title: 'Tastenkürzel', width: 560, body: [h('table', { class: 'keys' }, rows.map(r => h('tr', {}, h('td', {}, r[0]), h('td', {}, r[1]))))], buttons: [{ label: 'OK', primary: true }] });
   };
@@ -594,11 +593,11 @@
     'ctrl+g': 'obj.group', 'ctrl+u': 'obj.ungroup', 'ctrl+l': 'obj.combine', 'ctrl+k': 'obj.break', 'ctrl+q': 'obj.curves',
     'ctrl+shift+a': 'win.align', 'alt+enter': 'win.props', 'alt+f7': 'win.pos', 'alt+f8': 'win.rot', 'alt+f9': 'win.scale', 'alt+f10': 'win.size',
     'f4': 'view.all', 'shift+f4': 'view.page', 'shift+f2': 'view.sel', 'shift+pageup': 'ord.front', 'shift+pagedown': 'ord.back', 'ctrl+pageup': 'ord.fwd', 'ctrl+pagedown': 'ord.bwd',
-    'f2': 'tool.zoom', 'f3': 'view.out', 'f5': 'tool.freehand', 'f6': 'tool.rect', 'f7': 'tool.ellipse', 'f8': 'tool.text', 'f10': 'tool.node', 'z': 'tool.zoom', 'h': 'tool.pan', 'x': 'tool.eraser', 'j': 'tool.brush', 'y': 'tool.polygon',
+    'f2': 'tool.zoom', 'f3': 'view.out', 'f5': 'tool.freehand', 'f6': 'tool.rect', 'f7': 'tool.ellipse', 'f8': 'tool.text', 'f10': 'tool.node', 'z': 'tool.zoom', 'h': 'tool.pan', 'x': 'tool.eraser', 'y': 'tool.polygon',
     'l': 'al.l', 'r': 'al.r', 't': 'al.t', 'b': 'al.b', 'c': 'al.ch', 'e': 'al.cv', 'p': 'obj.center', '+': 'view.in', '=': 'view.in', '-': 'view.out', 'pageup': 'pg.prev', 'pagedown': 'pg.next'
   };
   SD.KEYS = KEYS;
-  ['zoom', 'freehand', 'rect', 'ellipse', 'text', 'node', 'pan', 'eraser', 'brush', 'polygon', 'select'].forEach(t => A['tool.' + t] = () => SD.setTool(t));
+  ['zoom', 'freehand', 'rect', 'ellipse', 'text', 'node', 'pan', 'eraser', 'polygon', 'select'].forEach(t => A['tool.' + t] = () => SD.setTool(t));
   ['l', 'r', 't', 'b', 'ch', 'cv'].forEach(k => A['al.' + k] = () => { const n = SD.selObjs().length; if (n) SD.align(k, n === 1 ? 'edge' : 'sel'); });
   A['pg.prev'] = () => gotoPage(SD.doc().cur - 1); A['pg.next'] = () => gotoPage(SD.doc().cur + 1);
   document.addEventListener('keydown', e => {
