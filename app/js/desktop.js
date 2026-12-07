@@ -11,3 +11,4 @@
     catch (e) { console.error(e); SD.toast && SD.toast('Datei konnte nicht geöffnet werden: ' + e.message); }
   });
 })();
+/* Bau mit Release */
