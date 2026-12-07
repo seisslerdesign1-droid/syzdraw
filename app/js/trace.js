@@ -1,0 +1,372 @@
+'use strict';
+/* SyzDraw – Bitmap nachzeichnen (Vektorisierung): Farbreduktion, Flächen, Konturverfolgung, Bézier-Anpassung */
+(function (SD) {
+  const U = SD.U, M = SD.M, h = U.h;
+  const Tr = SD.Trace = {};
+
+  /* ---------- Farbreduktion ---------- */
+  function medianCut(S, n) {            // S: Array von [r,g,b]
+    let boxes = [S];
+    while (boxes.length < n) {
+      let bi = -1, best = -1, ch = 0;
+      boxes.forEach((b, i) => {
+        if (b.length < 2) return;
+        for (let c = 0; c < 3; c++) { let lo = 255, hi = 0; for (const p of b) { if (p[c] < lo) lo = p[c]; if (p[c] > hi) hi = p[c]; } const sc = (hi - lo) * Math.sqrt(b.length); if (sc > best) { best = sc; bi = i; ch = c; } }
+      });
+      if (bi < 0 || best <= 0) break;
+      const b = boxes[bi].slice().sort((p, q) => p[ch] - q[ch]), m = b.length >> 1;
+      boxes.splice(bi, 1, b.slice(0, m), b.slice(m));
+    }
+    return boxes.map(b => { let r = 0, g = 0, bl = 0; for (const p of b) { r += p[0]; g += p[1]; bl += p[2]; } const k = b.length || 1; return [r / k, g / k, bl / k]; });
+  }
+  function kmeans(S, pal, it) {
+    for (let t = 0; t < it; t++) {
+      const sum = pal.map(() => [0, 0, 0, 0]);
+      for (const p of S) {
+        let bi = 0, bd = 1e18;
+        for (let k = 0; k < pal.length; k++) { const c = pal[k], d = (p[0] - c[0]) ** 2 * 2 + (p[1] - c[1]) ** 2 * 4 + (p[2] - c[2]) ** 2 * 3; if (d < bd) { bd = d; bi = k; } }
+        const s = sum[bi]; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3]++;
+      }
+      pal = pal.map((c, k) => sum[k][3] ? [sum[k][0] / sum[k][3], sum[k][1] / sum[k][3], sum[k][2] / sum[k][3]] : c);
+    }
+    return pal;
+  }
+  function otsu(px, N) {
+    const hist = new Float64Array(256); let tot = 0;
+    for (let i = 0; i < N; i++) if (px[i * 4 + 3] >= 128) { hist[px[i * 4]]++; tot++; }
+    let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+    let wB = 0, sB = 0, best = 0, th = 127;
+    for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) ** 2; if (v > best) { best = v; th = t; } }
+    return th;
+  }
+  function blur3(px, W, H, passes) {
+    const N = W * H; let a = px, b = new Uint8ClampedArray(px.length);
+    for (let p = 0; p < passes; p++) {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x; let r = 0, g = 0, bl = 0, c = 0;
+        for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; const j = (yy * W + xx) * 4; if (a[j + 3] < 128) continue; r += a[j]; g += a[j + 1]; bl += a[j + 2]; c++; } }
+        const o = i * 4; if (c) { b[o] = r / c; b[o + 1] = g / c; b[o + 2] = bl / c; } else { b[o] = a[o]; b[o + 1] = a[o + 1]; b[o + 2] = a[o + 2]; } b[o + 3] = a[o + 3];
+      }
+      const t = a; a = b; b = t === px ? new Uint8ClampedArray(px.length) : t;
+    }
+    return a;
+  }
+
+  /* ---------- Verbundene Flächen: kleine Flecken auflösen ---------- */
+  function removeSpeckles(L, W, H, minSize) {
+    if (minSize <= 1) return;
+    const N = W * H, seen = new Uint8Array(N), q = new Int32Array(N), cnt = new Int32Array(256);
+    for (let s = 0; s < N; s++) {
+      if (seen[s] || L[s] === 255) continue;
+      const lab = L[s]; let qh = 0, qt = 0; q[qt++] = s; seen[s] = 1;
+      while (qh < qt) {
+        const i = q[qh++], x = i % W, y = (i / W) | 0;
+        if (x > 0 && !seen[i - 1] && L[i - 1] === lab) { seen[i - 1] = 1; q[qt++] = i - 1; }
+        if (x < W - 1 && !seen[i + 1] && L[i + 1] === lab) { seen[i + 1] = 1; q[qt++] = i + 1; }
+        if (y > 0 && !seen[i - W] && L[i - W] === lab) { seen[i - W] = 1; q[qt++] = i - W; }
+        if (y < H - 1 && !seen[i + W] && L[i + W] === lab) { seen[i + W] = 1; q[qt++] = i + W; }
+      }
+      if (qt >= minSize) continue;
+      cnt.fill(0);
+      for (let k = 0; k < qt; k++) {
+        const i = q[k], x = i % W, y = (i / W) | 0;
+        if (x > 0 && L[i - 1] !== lab) cnt[L[i - 1]]++; if (x < W - 1 && L[i + 1] !== lab) cnt[L[i + 1]]++;
+        if (y > 0 && L[i - W] !== lab) cnt[L[i - W]]++; if (y < H - 1 && L[i + W] !== lab) cnt[L[i + W]]++;
+      }
+      let bl = -1, bc = 0; for (let k = 0; k < 255; k++) if (cnt[k] > bc) { bc = cnt[k]; bl = k; }
+      if (bl >= 0) for (let k = 0; k < qt; k++) L[q[k]] = bl;
+    }
+  }
+
+  /* ---------- Konturverfolgung an Pixelkanten ---------- */
+  function traceMask(mask, W, H) {
+    const W1 = W + 1, bits = new Uint8Array(W1 * (H + 1)), loops = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (!mask[y * W + x]) continue;
+      if (y === 0 || !mask[(y - 1) * W + x]) bits[y * W1 + x] |= 1;
+      if (x === W - 1 || !mask[y * W + x + 1]) bits[y * W1 + x + 1] |= 2;
+      if (y === H - 1 || !mask[(y + 1) * W + x]) bits[(y + 1) * W1 + x + 1] |= 4;
+      if (x === 0 || !mask[y * W + x - 1]) bits[(y + 1) * W1 + x] |= 8;
+    }
+    const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
+    for (let sv = 0; sv < bits.length; sv++) {
+      while (bits[sv]) {
+        const b = bits[sv]; let d0 = 0; while (!(b & (1 << d0))) d0++;
+        const sx = sv % W1, sy = (sv / W1) | 0; let x = sx, y = sy, d = d0, prev = -1, first = true, vi = sv; const pts = [];
+        for (let guard = 0; guard < 1e8; guard++) {
+          if (d !== prev) pts.push([x, y]);
+          prev = d;
+          if (!first) bits[vi] &= ~(1 << d);
+          first = false;
+          x += DX[d]; y += DY[d]; vi = y * W1 + x;
+          const bb = bits[vi]; let nd = -1;
+          const r = (d + 1) & 3, l = (d + 3) & 3;
+          if (bb & (1 << r)) nd = r; else if (bb & (1 << d)) nd = d; else if (bb & (1 << l)) nd = l;
+          if (x === sx && y === sy && nd === d0) break;
+          if (nd < 0) break;
+          d = nd;
+        }
+        bits[sv] &= ~(1 << d0);
+        if (pts.length >= 4) loops.push(pts);
+      }
+    }
+    return loops;
+  }
+
+  /* ---------- Glätten & Kurven anpassen ---------- */
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], add = (a, b) => [a[0] + b[0], a[1] + b[1]], mul = (a, k) => [a[0] * k, a[1] * k];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1], len = a => Math.hypot(a[0], a[1]);
+  const nrm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l]; };
+  function bezAt(b, t) { const u = 1 - t; return [u * u * u * b[0][0] + 3 * u * u * t * b[1][0] + 3 * u * t * t * b[2][0] + t * t * t * b[3][0], u * u * u * b[0][1] + 3 * u * u * t * b[1][1] + 3 * u * t * t * b[2][1] + t * t * t * b[3][1]]; }
+  function bez1(b, t) { const u = 1 - t; return [3 * u * u * (b[1][0] - b[0][0]) + 6 * u * t * (b[2][0] - b[1][0]) + 3 * t * t * (b[3][0] - b[2][0]), 3 * u * u * (b[1][1] - b[0][1]) + 6 * u * t * (b[2][1] - b[1][1]) + 3 * t * t * (b[3][1] - b[2][1])]; }
+  function bez2(b, t) { const u = 1 - t; return [6 * u * (b[2][0] - 2 * b[1][0] + b[0][0]) + 6 * t * (b[3][0] - 2 * b[2][0] + b[1][0]), 6 * u * (b[2][1] - 2 * b[1][1] + b[0][1]) + 6 * t * (b[3][1] - 2 * b[2][1] + b[1][1])]; }
+  function genBez(P, f, l, u, t1, t2) {
+    const p0 = P[f], p3 = P[l], n = l - f + 1; const C = [[0, 0], [0, 0]], X = [0, 0];
+    for (let i = 0; i < n; i++) {
+      const t = u[i], s = 1 - t, b0 = s * s * s, b1 = 3 * t * s * s, b2 = 3 * t * t * s, b3 = t * t * t;
+      const A1 = mul(t1, b1), A2 = mul(t2, b2);
+      C[0][0] += dot(A1, A1); C[0][1] += dot(A1, A2); C[1][1] += dot(A2, A2);
+      const tmp = sub(P[f + i], add(add(mul(p0, b0 + b1), mul(p3, b2 + b3)), [0, 0]));
+      X[0] += dot(A1, tmp); X[1] += dot(A2, tmp);
+    }
+    C[1][0] = C[0][1];
+    const det = C[0][0] * C[1][1] - C[1][0] * C[0][1], dist = len(sub(p3, p0));
+    let a1, a2;
+    if (Math.abs(det) > 1e-12) { a1 = (X[0] * C[1][1] - X[1] * C[0][1]) / det; a2 = (C[0][0] * X[1] - C[1][0] * X[0]) / det; } else { a1 = a2 = 0; }
+    const eps = 1e-6 * dist;
+    if (a1 < eps || a2 < eps || !isFinite(a1) || !isFinite(a2)) { a1 = a2 = dist / 3; }
+    return [p0, add(p0, mul(t1, a1)), add(p3, mul(t2, a2)), p3];
+  }
+  function maxErr(P, f, l, b, u) {
+    let m = 0, si = (f + l) >> 1;
+    for (let i = f + 1; i < l; i++) { const d = sub(bezAt(b, u[i - f]), P[i]), e = dot(d, d); if (e >= m) { m = e; si = i; } }
+    return [m, si];
+  }
+  function reparam(P, f, l, u, b) {
+    return u.map((t, i) => {
+      const d = sub(bezAt(b, t), P[f + i]), d1 = bez1(b, t), d2 = bez2(b, t), num = dot(d, d1), den = dot(d1, d1) + dot(d, d2);
+      return den === 0 ? t : Math.min(1, Math.max(0, t - num / den));
+    });
+  }
+  function fitCubic(P, f, l, t1, t2, err, out, depth) {
+    if (l - f === 1) { const dd = len(sub(P[l], P[f])) / 3; out.push([P[f], add(P[f], mul(t1, dd)), add(P[l], mul(t2, dd)), P[l]]); return; }
+    const u = [0]; for (let i = f + 1; i <= l; i++) u.push(u[u.length - 1] + len(sub(P[i], P[i - 1]))); const tot = u[u.length - 1] || 1; for (let i = 0; i < u.length; i++) u[i] /= tot;
+    let b = genBez(P, f, l, u, t1, t2), [e, si] = maxErr(P, f, l, b, u);
+    if (e < err) { out.push(b); return; }
+    if (e < err * 16) {
+      let uu = u;
+      for (let k = 0; k < 4; k++) { uu = reparam(P, f, l, uu, b); b = genBez(P, f, l, uu, t1, t2); [e, si] = maxErr(P, f, l, b, uu); if (e < err) { out.push(b); return; } }
+    }
+    if (depth > 40) { out.push(b); return; }
+    si = Math.min(l - 1, Math.max(f + 1, si));
+    let tc = nrm(sub(P[si - 1], P[si + 1]));
+    if (!isFinite(tc[0]) || (tc[0] === 0 && tc[1] === 0)) tc = nrm(sub(P[si - 1], P[si]));
+    fitCubic(P, f, si, t1, tc, err, out, depth + 1); fitCubic(P, si, l, mul(tc, -1), t2, err, out, depth + 1);
+  }
+  function rdp(P, eps) {                       // offene Punktfolge vereinfachen
+    if (P.length < 3) return P;
+    const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st = [[0, P.length - 1]];
+    while (st.length) {
+      const [a, b] = st.pop(); let md = 0, mi = -1; const A = P[a], B = P[b], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1;
+      for (let i = a + 1; i < b; i++) { const d = Math.abs((P[i][0] - A[0]) * dy - (P[i][1] - A[1]) * dx) / L; if (d > md) { md = d; mi = i; } }
+      if (md > eps && mi > 0) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+    }
+    return P.filter((_, i) => keep[i]);
+  }
+  function fitRun(P, err, closedSmooth) {       // P offen (>=2 Punkte) -> Beziers
+    const n = P.length; if (n < 2) return [];
+    const t1 = closedSmooth ? closedSmooth[0] : nrm(sub(P[1], P[0])), t2 = closedSmooth ? closedSmooth[1] : nrm(sub(P[n - 2], P[n - 1]));
+    const out = []; fitCubic(P, 0, n - 1, t1, t2, err, out, 0); return out;
+  }
+  /* Eine Schleife (Ecken-Polygon auf dem Pixelgitter) -> geschlossene Bézier-Knoten */
+  function loopToNodes(V, o) {
+    const n = V.length, sharp = o.sharpLen, pts = [], corner = [];
+    // Punkte aufbauen: Streckenmitten, bei langen Strecken zusätzlich Viertelpunkte, scharfe Ecken bleiben stehen
+    const segLen = V.map((p, i) => len(sub(V[(i + 1) % n], p)));
+    for (let i = 0; i < n; i++) {
+      const prevL = segLen[(i - 1 + n) % n], nextL = segLen[i];
+      if (prevL >= sharp && nextL >= sharp) { pts.push(V[i]); corner.push(true); }
+      const a = V[i], b = V[(i + 1) % n];
+      if (nextL >= sharp * 2) { pts.push(add(a, mul(sub(b, a), 0.2))); corner.push(false); }
+      pts.push(mul(add(a, b), 0.5)); corner.push(false);
+      if (nextL >= sharp * 2) { pts.push(add(a, mul(sub(b, a), 0.8))); corner.push(false); }
+    }
+    const m = pts.length;
+    // glätten (Ecken fest)
+    let cur = pts;
+    for (let it = 0; it < o.smoothIter; it++) {
+      const nx = cur.map((p, i) => corner[i] ? p : [(cur[(i - 1 + m) % m][0] + 2 * p[0] + cur[(i + 1) % m][0]) / 4, (cur[(i - 1 + m) % m][1] + 2 * p[1] + cur[(i + 1) % m][1]) / 4]);
+      cur = nx;
+    }
+    // Ecken zusätzlich per Winkel erkennen
+    const K = 3;
+    if (m > 3 * K && o.cornerDeg < 180) {
+      const th = o.cornerDeg * Math.PI / 180;
+      for (let i = 0; i < m; i++) {
+        if (corner[i]) continue;
+        const a = sub(cur[i], cur[(i - K + m * 4) % m]), b = sub(cur[(i + K) % m], cur[i]);
+        if (len(a) < 0.5 || len(b) < 0.5) continue;
+        const ang = Math.acos(Math.max(-1, Math.min(1, dot(nrm(a), nrm(b)))));
+        if (ang > th) { let mx = true; for (let k = -K; k <= K && mx; k++) { if (!k) continue; const j = (i + k + m) % m; const a2 = sub(cur[j], cur[(j - K + m * 4) % m]), b2 = sub(cur[(j + K) % m], cur[j]); if (len(a2) < 0.5 || len(b2) < 0.5) continue; if (Math.acos(Math.max(-1, Math.min(1, dot(nrm(a2), nrm(b2))))) > ang + 1e-9) mx = false; } if (mx) corner[i] = true; }
+      }
+    }
+    let cidx = []; for (let i = 0; i < m; i++) if (corner[i]) cidx.push(i);
+    if (cidx.length === 1) { corner[(cidx[0] + (m >> 1)) % m] = true; cidx = []; for (let i = 0; i < m; i++) if (corner[i]) cidx.push(i); }
+    const beziers = [];
+    if (!cidx.length) {
+      // keine Ecken: geschlossene glatte Kurve, an zwei gegenüberliegenden Punkten geteilt (Tangenten aus Nachbarn)
+      const hi = m >> 1, tg = i => nrm(sub(cur[(i + 1) % m], cur[(i - 1 + m) % m]));
+      const runA = [], runB = []; for (let i = 0; i <= hi; i++) runA.push(cur[i]); for (let i = hi; i <= m; i++) runB.push(cur[i % m]);
+      const t0 = tg(0), th = tg(hi);
+      [[runA, t0, mul(th, -1)], [runB, th, mul(t0, -1)]].forEach(([r, ta, tb]) => { const Q = rdp(r, o.rdpEps); if (Q.length < 2) return; fitCubic(Q, 0, Q.length - 1, ta, tb, o.err, beziers, 0); });
+    } else {
+      for (let c = 0; c < cidx.length; c++) {
+        const a = cidx[c], b = cidx[(c + 1) % cidx.length]; const run = [];
+        let i = a; run.push(cur[i]); do { i = (i + 1) % m; run.push(cur[i]); } while (i !== b);
+        if (cidx.length === 1 && run.length < 3) continue;
+        const Q = rdp(run, o.rdpEps);
+        if (Q.length === 2) { beziers.push([Q[0], Q[0], Q[1], Q[1]]); continue; }
+        beziers.push(...fitRun(Q, o.err));
+      }
+    }
+    if (!beziers.length) return null;
+    const nodes = beziers.map((b, i) => { const p = beziers[(i - 1 + beziers.length) % beziers.length]; const nd = { x: b[0][0], y: b[0][1] }; if (b[1][0] !== b[0][0] || b[1][1] !== b[0][1]) nd.o = [b[1][0], b[1][1]]; if (p[2][0] !== b[0][0] || p[2][1] !== b[0][1]) nd.i = [p[2][0], p[2][1]]; return nd; });
+    return nodes;
+  }
+  function loopArea(V) { let a = 0; for (let i = 0, n = V.length; i < n; i++) { const p = V[i], q = V[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
+
+  /* ---------- Hauptfunktion ---------- */
+  /* rgba: Uint8ClampedArray, opts: {mode:'color'|'gray'|'bw', colors, speckle, smooth(0-10), corner(Grad), blur(0-3), dropBg, overlap} */
+  Tr.process = function (rgba, W, H, opts) {
+    const N = W * H, mode = opts.mode || 'color';
+    let px = rgba;
+    if (mode !== 'color') { px = new Uint8ClampedArray(rgba); for (let i = 0; i < N; i++) { const g = Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]); px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g; } }
+    if (opts.blur > 0) px = blur3(px, W, H, opts.blur | 0);
+    let pal;
+    if (mode === 'bw') { const th = otsu(px, N); pal = [[0, 0, 0], [255, 255, 255]]; px = px === rgba ? new Uint8ClampedArray(px) : px; for (let i = 0; i < N; i++) { const v = px[i * 4] <= th ? 0 : 255; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v; } }
+    else {
+      const stepS = Math.max(1, Math.floor(N / 30000)), S = [];
+      for (let i = 0; i < N; i += stepS) if (px[i * 4 + 3] >= 128) S.push([px[i * 4], px[i * 4 + 1], px[i * 4 + 2]]);
+      if (!S.length) return { layers: [], W, H };
+      pal = kmeans(S, medianCut(S, Math.max(2, opts.colors | 0)), 4);
+    }
+    const nP = pal.length, LUT = new Uint8Array(1 << 18).fill(254), L = new Uint8Array(N);
+    for (let i = 0; i < N; i++) {
+      if (px[i * 4 + 3] < 128) { L[i] = 255; continue; }
+      const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+      let v = LUT[key];
+      if (v === 254) { let bi = 0, bd = 1e18; for (let k = 0; k < nP; k++) { const c = pal[k], d = (r - c[0]) ** 2 * 2 + (g - c[1]) ** 2 * 4 + (b - c[2]) ** 2 * 3; if (d < bd) { bd = d; bi = k; } } v = LUT[key] = bi; }
+      L[i] = v;
+    }
+    if (mode !== 'bw' && nP > 2) {            // Mischfarben an Kanten (sehr kleine Anteile) auf die nächste Hauptfarbe schlagen
+      const cntA = new Float64Array(256); let opq = 0; for (let i = 0; i < N; i++) if (L[i] !== 255) { cntA[L[i]]++; opq++; }
+      const edgeA = new Float64Array(256);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = L[i]; if (l === 255) continue; if ((x > 0 && L[i - 1] !== l) || (x < W - 1 && L[i + 1] !== l) || (y > 0 && L[i - W] !== l) || (y < H - 1 && L[i + W] !== l)) edgeA[l]++; }
+      const keep = []; for (let k = 0; k < nP; k++) if (cntA[k] >= opq * 0.005 && !(cntA[k] < opq * 0.04 && edgeA[k] > cntA[k] * 0.8)) keep.push(k);
+      if (keep.length >= 2 && keep.length < nP) {
+        const map = new Uint8Array(256); for (let k = 0; k < nP; k++) { let bi = k, bd = 1e18; if (keep.includes(k)) { map[k] = k; continue; } for (const q of keep) { const d = (pal[k][0] - pal[q][0]) ** 2 * 2 + (pal[k][1] - pal[q][1]) ** 2 * 4 + (pal[k][2] - pal[q][2]) ** 2 * 3; if (d < bd) { bd = d; bi = q; } } map[k] = bi; }
+        for (let i = 0; i < N; i++) if (L[i] !== 255) L[i] = map[L[i]];
+      }
+    }
+    removeSpeckles(L, W, H, opts.speckle | 0); removeSpeckles(L, W, H, opts.speckle | 0);
+    const area = new Float64Array(256); for (let i = 0; i < N; i++) area[L[i]]++;
+    const order = []; for (let k = 0; k < nP; k++) if (area[k] > 0) order.push(k);
+    order.sort((a, b) => area[b] - area[a]);
+    const rank = new Int16Array(256).fill(-1); order.forEach((k, i) => { rank[k] = i; });
+    const params = { sharpLen: Math.max(3, 0.006 * Math.max(W, H)), smoothIter: Math.round(1 + (opts.smooth == null ? 4 : opts.smooth) * 0.5), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: 0.25 + (opts.smooth == null ? 4 : opts.smooth) * 0.06, err: 0.5 + (opts.smooth == null ? 4 : opts.smooth) * 0.35 };
+    const layers = [], mask = new Uint8Array(N);
+    order.forEach((lab, ri) => {
+      if (opts.dropBg && ri === 0 && order.length > 1) return;
+      const overlap = opts.overlap !== false;
+      for (let i = 0; i < N; i++) { const l = L[i]; mask[i] = l !== 255 && (overlap ? rank[l] >= ri : l === lab) ? 1 : 0; }
+      const loops = traceMask(mask, W, H), subs = [];
+      for (const V of loops) { if (Math.abs(loopArea(V)) < Math.max(2, (opts.speckle | 0) * 0.5)) continue; const nodes = loopToNodes(V, params); if (nodes && nodes.length > 1) subs.push(nodes); }
+      if (subs.length) layers.push({ col: pal[lab].map(Math.round), subs });
+    });
+    return { layers, W, H };
+  };
+  Tr._trace = traceMask; Tr._ln = loopToNodes;
+  Tr.countNodes = res => res.layers.reduce((a, l) => a + l.subs.reduce((b, s) => b + s.length, 0), 0);
+  /* SVG-Vorschau */
+  Tr.toSvg = function (res) {
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${res.W} ${res.H}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%">`;
+    for (const l of res.layers) { let d = ''; for (const nodes of l.subs) d += M.nodesToD(nodes, true); s += `<path d="${d}" fill="rgb(${l.col.join(',')})" fill-rule="evenodd"/>`; }
+    return s + '</svg>';
+  };
+  /* Ergebnis -> SyzDraw-Objekte (Gruppe) an der Stelle des Bildes o */
+  Tr.toObjects = function (res, o) {
+    const x0 = o.cx - o.w / 2, y0 = o.cy - o.h / 2, kx = o.w / res.W, ky = o.h / res.H, out = [];
+    for (const l of res.layers) {
+      const subs = l.subs.map(nodes => ({ closed: true, nodes: nodes.map(n => { const q = { x: x0 + n.x * kx, y: y0 + n.y * ky }; if (n.i) q.i = [x0 + n.i[0] * kx, y0 + n.i[1] * ky]; if (n.o) q.o = [x0 + n.o[0] * kx, y0 + n.o[1] * ky]; return q; }) }));
+      const p = M.baseObj('path', { nodes: subs[0].nodes, closed: true, subs: subs.slice(1) });
+      p.fill = { t: 'solid', col: { m: 'rgb', v: l.col } }; p.stroke = null; p.rule = 'evenodd'; p.opacity = 1;
+      M.normalizePath(p, true); out.push(p);
+    }
+    return out;
+  };
+
+  /* ---------- Dialog ---------- */
+  const loadImg = url => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = url; });
+  const getPx = (im, maxSide) => { const k = Math.min(1, maxSide / Math.max(im.naturalWidth, im.naturalHeight)), W = Math.max(1, Math.round(im.naturalWidth * k)), H = Math.max(1, Math.round(im.naturalHeight * k)); const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0, W, H); return { px: c.getImageData(0, 0, W, H).data, W, H }; };
+  Tr.dialog = async function () {
+    const o = SD.selObjs().find(x => x.type === 'image'); if (!o) { SD.toast('Bitte zuerst ein Bitmap auswählen.'); return; }
+    const url = SD.doc().assets[o.asset], im = await loadImg(url); if (!im) { SD.toast('Bild konnte nicht gelesen werden.'); return; }
+    const mode = h('select', {}, [['color', 'Farbe'], ['gray', 'Graustufen'], ['bw', 'Schwarzweiß']].map(a => h('option', { value: a[0] }, a[1])));
+    const colors = h('input', { type: 'range', min: 2, max: 48, value: 12 }), colV = h('span', { class: 'pu' }, '12');
+    const detail = h('select', {}, [['600', 'Niedrig'], ['1000', 'Mittel'], ['1600', 'Hoch']].map(a => h('option', { value: a[0], selected: a[0] === '1000' }, a[1])));
+    const speckle = h('input', { type: 'range', min: 0, max: 60, value: 8 }), spV = h('span', { class: 'pu' }, '8');
+    const smooth = h('input', { type: 'range', min: 0, max: 10, value: 4 }), smV = h('span', { class: 'pu' }, '4');
+    const corner = h('input', { type: 'range', min: 20, max: 180, value: 70 }), coV = h('span', { class: 'pu' }, '70°');
+    const blur = h('input', { type: 'range', min: 0, max: 3, value: 1 }), blV = h('span', { class: 'pu' }, '1');
+    const dropBg = h('input', { type: 'checkbox' }), overlap = h('input', { type: 'checkbox', checked: true }), del = h('input', { type: 'checkbox', checked: true });
+    const info = h('div', { class: 'pu', style: 'margin-top:6px;min-height:18px' }, '');
+    const orig = h('div', { style: 'flex:1;height:300px;border:1px solid #bbb;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;display:flex;align-items:center;justify-content:center;overflow:hidden' }, h('img', { src: url, style: 'max-width:100%;max-height:100%' }));
+    const res = h('div', { style: 'flex:1;height:300px;border:1px solid #bbb;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;overflow:hidden' });
+    const sl = (el, v) => h('span', { style: 'display:flex;align-items:center;gap:8px;flex:1' }, el, v);
+    const bindV = (el, v, fmt) => el.addEventListener('input', () => { v.textContent = fmt ? fmt(el.value) : el.value; sched(); });
+    let timer = null, prevData = null, prevKey = '';
+    const options = () => ({ mode: mode.value, colors: +colors.value, speckle: +speckle.value, smooth: +smooth.value, corner: +corner.value, blur: +blur.value, dropBg: dropBg.checked, overlap: overlap.checked });
+    const sched = () => { clearTimeout(timer); info.textContent = 'Berechne …'; timer = setTimeout(run, 180); };
+    function run() {
+      const k = 380; if (!prevData) prevData = getPx(im, k);
+      const op = options(); op.speckle = Math.max(0, Math.round(op.speckle * (prevData.W * prevData.H) / (1000 * 1000 * 0.75)));
+      const t0 = performance.now(), r = Tr.process(prevData.px, prevData.W, prevData.H, op);
+      res.innerHTML = Tr.toSvg(r); info.textContent = `Vorschau: ${r.layers.length} Farbflächen, ${Tr.countNodes(r)} Knoten (${Math.round(performance.now() - t0)} ms)`;
+    }
+    mode.addEventListener('change', () => { if (mode.value === 'bw') { colors.disabled = true; } else colors.disabled = false; sched(); });
+    bindV(colors, colV); bindV(speckle, spV); bindV(smooth, smV); bindV(corner, coV, v => v + '°'); bindV(blur, blV);
+    [dropBg, overlap].forEach(e => e.addEventListener('change', sched));
+    detail.addEventListener('change', sched);
+    const body = h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
+      h('div', { style: 'display:flex;gap:10px' }, h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Original'), orig), h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Vektor-Ergebnis (Vorschau)'), res)),
+      info,
+      SD.row('Modus', mode), SD.row('Farben', sl(colors, colV)), SD.row('Genauigkeit', detail), SD.row('Weichzeichnen', sl(blur, blV)),
+      SD.row('Flecken entfernen', sl(speckle, spV)), SD.row('Glättung', sl(smooth, smV)), SD.row('Ecken ab', sl(corner, coV)),
+      SD.row('Hintergrund weglassen', dropBg), SD.row('Flächen überlappen (keine Lücken)', overlap), SD.row('Originalbild löschen', del));
+    const dlg = SD.dialog({
+      title: 'Bitmap nachzeichnen', width: 760, body,
+      buttons: [{ label: 'Abbrechen' }, { label: 'Nachzeichnen', primary: true, onclick: () => {
+        SD.toast('Zeichne nach …');
+        setTimeout(() => {
+          try {
+            const op = options(), d = getPx(im, +detail.value); op.speckle = Math.max(0, Math.round(op.speckle * (d.W * d.H) / (1000 * 1000 * 0.75)));
+            const r = Tr.process(d.px, d.W, d.H, op);
+            if (!r.layers.length) { SD.toast('Es wurde nichts erkannt.'); return; }
+            const objs = Tr.toObjects(r, o), D = SD.cur(), pg = SD.page();
+            const f = M.findObj(pg, o.id), idx = f ? f.i : -1, list = f ? f.list : SD.layer().objs;
+            objs.forEach(p => { p.name = ''; });
+            let g;
+            if (objs.length > 1) { g = M.baseObj('group', { children: objs, fill: null, stroke: null }); M.syncGroup(g); } else g = objs[0];
+            if (o.rot) M.rotateAbout(g, o.cx, o.cy, o.rot);
+            g.name = 'Nachgezeichnet';
+            if (del.checked && f) { list.splice(idx, 1, g); } else if (f) { list.splice(idx + 1, 0, g); } else list.push(g);
+            D.sel = [g.id]; SD.commit('Bitmap nachzeichnen'); SD.emit('sel');
+            SD.toast(`Nachgezeichnet: ${r.layers.length} Farbflächen, ${Tr.countNodes(r)} Knoten.`);
+          } catch (e) { console.error(e); SD.toast('Nachzeichnen fehlgeschlagen: ' + e.message); }
+        }, 30);
+      } }]
+    });
+    setTimeout(run, 50);
+  };
+  SD.A['bmp.trace'] = () => Tr.dialog();
+})(window.SD);
