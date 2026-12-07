@@ -336,9 +336,9 @@
     const colors = h('input', { type: 'range', min: 2, max: 48, value: 12, disabled: true }), colV = h('span', { class: 'pu' }, '12'), auto = h('input', { type: 'checkbox', checked: true });
     const detail = h('select', {}, [['600', 'Niedrig'], ['1000', 'Mittel'], ['1600', 'Hoch']].map(a => h('option', { value: a[0], selected: a[0] === '1000' }, a[1])));
     const speckle = h('input', { type: 'range', min: 0, max: 60, value: 8 }), spV = h('span', { class: 'pu' }, '8');
-    const smooth = h('input', { type: 'range', min: 0, max: 10, value: 6 }), smV = h('span', { class: 'pu' }, '6');
+    const smooth = h('input', { type: 'range', min: 0, max: 10, value: 8 }), smV = h('span', { class: 'pu' }, '8');
     const corner = h('input', { type: 'range', min: 20, max: 180, value: 100 }), coV = h('span', { class: 'pu' }, '100°');
-    const blur = h('input', { type: 'range', min: 0, max: 3, value: 1 }), blV = h('span', { class: 'pu' }, '1');
+    const blur = h('input', { type: 'range', min: 0, max: 3, value: 0 }), blV = h('span', { class: 'pu' }, '0');
     const dropBg = h('input', { type: 'checkbox' }), overlap = h('input', { type: 'checkbox', checked: true }), del = h('input', { type: 'checkbox', checked: true });
     const info = h('div', { class: 'pu', style: 'margin-top:6px;min-height:18px' }, '');
     const orig = h('div', { style: 'flex:1;height:300px;border:1px solid #bbb;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;display:flex;align-items:center;justify-content:center;overflow:hidden' }, h('img', { src: url, style: 'max-width:100%;max-height:100%' }));
