@@ -125,11 +125,6 @@
     const t = S.tool;
     if (t === 'fill') return ovFor('fill');
     if (t === 'trans') return ovFor('trans');
-    if (t === 'shadow') {
-      const o = selOne(); if (!o) return '';
-      const b = R.inkAabb(o), a = R.m2s(b[0], b[1]), c = R.m2s(b[2], b[3]);
-      return `<rect x="${a[0]}" y="${a[1]}" width="${c[0] - a[0]}" height="${c[1] - a[1]}" fill="none" stroke="#2a6df0" stroke-dasharray="3 3"/>`;
-    }
     return '';
   };
   SD.on('sel', () => { if (['fill', 'trans', 'shadow'].includes(S.tool)) R.renderOverlay(); });

@@ -426,7 +426,6 @@
       const P = k => R.m2s(hp[k][0], hp[k][1]);
       const poly = ['nw', 'ne', 'se', 'sw'].map(k => P(k).join(',')).join(' ');
       if (tool === 'select' || tool === 'freetransform') {
-        s += `<polygon points="${poly}" fill="none" stroke="#2a2a2a" stroke-width="1" stroke-dasharray="4 3"/>`;
         const mode = D.selMode || 'scale';
         if (tool === 'freetransform' || mode === 'rotate') {
           const c = P('c');
@@ -442,8 +441,6 @@
             s += `<rect data-h="${k}" class="h-sq" x="${p[0] - HS / 2}" y="${p[1] - HS / 2}" width="${HS}" height="${HS}" fill="#000" style="cursor:${R.handleCursor(hp, k)}"/>`;
           }
         }
-      } else {
-        s += `<polygon points="${poly}" fill="none" stroke="#6b7a99" stroke-width="1" stroke-dasharray="3 3"/>`;
       }
     }
     if (SD.overlayExtra) s += SD.overlayExtra();
