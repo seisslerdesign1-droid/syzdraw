@@ -54,7 +54,7 @@
   }
 
   /* ---------- Verbundene Flächen: kleine Flecken auflösen ---------- */
-  function removeSpeckles(L, W, H, minSize, thin) {
+  function removeSpeckles(L, W, H, minSize, thin, pal, keepD) {
     if (minSize <= 1 && !thin) return;
     const N = W * H, seen = new Uint8Array(N), q = new Int32Array(N), cnt = new Int32Array(256);
     for (let s = 0; s < N; s++) {
@@ -68,7 +68,8 @@
         if (y < H - 1 && !seen[i + W] && L[i + W] === lab) { seen[i + W] = 1; q[qt++] = i + W; }
       }
       let ec = 0; for (let k = 0; k < qt; k++) { const i = q[k], x = i % W, y = (i / W) | 0; if ((x > 0 && L[i - 1] !== lab) || (x < W - 1 && L[i + 1] !== lab) || (y > 0 && L[i - W] !== lab) || (y < H - 1 && L[i + W] !== lab)) ec++; }
-      if (qt >= minSize && !(thin && qt < ec * 1.2 && qt < 60000)) continue;
+      const thinC = thin && qt < ec * 1.2 && qt < 60000, soft = pal ? 6 : 1;
+      if (qt >= minSize * soft && !thinC) continue;
       cnt.fill(0);
       for (let k = 0; k < qt; k++) {
         const i = q[k], x = i % W, y = (i / W) | 0;
@@ -76,6 +77,8 @@
         if (y > 0 && L[i - W] !== lab) cnt[L[i - W]]++; if (y < H - 1 && L[i + W] !== lab) cnt[L[i + W]]++;
       }
       let bl = -1, bc = 0; for (let k = 0; k < 255; k++) if (cnt[k] > bc) { bc = cnt[k]; bl = k; }
+      if (bl >= 0 && pal && qt >= minSize && !thinC) { const a = pal[lab], b = pal[bl]; if (Math.hypot((a[0] - b[0]) * 0.8, (a[1] - b[1]), (a[2] - b[2]) * 0.9) > 20) continue; }   // große Fläche mit deutlichem Farbunterschied bleibt
+      if (bl >= 0 && pal && keepD && qt >= 6) { const a = pal[lab], b = pal[bl], dd = Math.hypot((a[0] - b[0]) * 0.8, (a[1] - b[1]), (a[2] - b[2]) * 0.9); if (dd > keepD) continue; }   // kontrastreiche kleine Details (z. B. dunkle Kanten) bleiben erhalten
       if (bl >= 0) for (let k = 0; k < qt; k++) L[q[k]] = bl;
     }
   }
@@ -267,19 +270,19 @@
     const nV = V.length, D = [];
     for (let i = 0; i < nV; i++) { const a = V[i], b = V[(i + 1) % nV], d = Math.hypot(b[0] - a[0], b[1] - a[1]), st = Math.max(1, Math.round(d)), dx = (b[0] - a[0]) / (d || 1), dy = (b[1] - a[1]) / (d || 1); for (let k = 0; k < st; k++) D.push([a[0] + dx * k, a[1] + dy * k]); }
     const N = D.length; if (N < 6) return null;
-    let S = D; const w = Math.max(2, Math.min(N >> 3, o.sw || 3));
+    let S = D; const w = Math.max(1, Math.min(N >> 4, o.sw || 3));
     for (let it = 0; it < 2; it++) { const T = new Array(N); for (let i = 0; i < N; i++) { let x = 0, y = 0; for (let k = -w; k <= w; k++) { const p = S[(i + k + N * 4) % N]; x += p[0]; y += p[1]; } T[i] = [x / (2 * w + 1), y / (2 * w + 1)]; } S = T; }
     let far = 0, fd = -1; for (let i = 1; i < N; i++) { const d = (S[i][0] - S[0][0]) ** 2 + (S[i][1] - S[0][1]) ** 2; if (d > fd) { fd = d; far = i; } }
     const h1 = S.slice(0, far + 1), h2 = S.slice(far).concat([S[0]]);
     const K = rdpIdx(h1, o.eps).concat(rdpIdx(h2, o.eps).slice(1, -1).map(i => i + far));
     const m = K.length; if (m < 3) return null;
     const P = K.map(i => S[i]), seg = P.map((p, j) => Math.hypot(P[(j + 1) % m][0] - p[0], P[(j + 1) % m][1] - p[1]));
-    const th = o.cornerDeg * Math.PI / 180 * 0.75, nodes = [];
+    const th = o.cornerDeg * Math.PI / 180 * 0.9, nodes = [];
     for (let j = 0; j < m; j++) {
       const p = P[j], a = P[(j - 1 + m) % m], b = P[(j + 1) % m], sa = seg[(j - 1 + m) % m], sb = seg[j], nd = { x: p[0], y: p[1] };
       const ux = p[0] - a[0], uy = p[1] - a[1], vx = b[0] - p[0], vy = b[1] - p[1], lu = Math.hypot(ux, uy) || 1, lv = Math.hypot(vx, vy) || 1;
       const turn = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (lu * lv))));
-      if (!(turn > th && sa >= 4 && sb >= 4)) {
+      if (!(turn > th && sa >= 6 && sb >= 6)) {
         let tx = b[0] - a[0], ty = b[1] - a[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
         nd.o = [p[0] + tx * sb / 3, p[1] + ty * sb / 3]; nd.i = [p[0] - tx * sa / 3, p[1] - ty * sa / 3];
       }
@@ -366,7 +369,7 @@
       }
     }
     { const mp = opts.modePasses != null ? opts.modePasses : (nP > 24 ? 1 : 0); if (mp > 0 && mode !== 'bw') modeFilter(L, W, H, mp); }
-    removeSpeckles(L, W, H, opts.speckle | 0, true); removeSpeckles(L, W, H, opts.speckle | 0, true);
+    removeSpeckles(L, W, H, opts.speckle | 0, true, mode === 'color' ? pal : null, nP > 24 ? 45 : 0); removeSpeckles(L, W, H, opts.speckle | 0, true, mode === 'color' ? pal : null, nP > 24 ? 45 : 0);
     const area = new Float64Array(256); for (let i = 0; i < N; i++) area[L[i]]++;
     const order = []; for (let k = 0; k < nP; k++) if (area[k] > 0) order.push(k);
     order.sort((a, b) => area[b] - area[a]);
@@ -380,7 +383,7 @@
       const overlap = opts.overlap !== false;
       for (let i = 0; i < N; i++) { const l = L[i]; mask[i] = l !== 255 && (overlap ? rank[l] >= ri : l === lab) ? 1 : 0; }
       const loops = traceMask(mask, W, H), subs = [];
-      for (const V of loops) { if (Math.abs(loopArea(V)) < Math.max(2, (opts.speckle | 0) * 0.5)) continue; const nodes = simple ? loopToNodesSimple(V, { eps: 2.0 * (opts.epsMul || 1) * Math.max(1, Math.max(W, H) / 700), sw: Math.max(2, Math.round(Math.max(W, H) / 600)), cornerDeg: params.cornerDeg }) : loopToNodes(V, params); if (nodes && nodes.length > 1) subs.push(nodes); }
+      for (const V of loops) { if (Math.abs(loopArea(V)) < Math.max(2, (opts.speckle | 0) * 0.5)) continue; const nodes = simple ? loopToNodesSimple(V, { eps: 1.7 * (opts.epsMul || 1) * Math.max(1, Math.max(W, H) / 700), sw: Math.max(2, Math.round(Math.max(W, H) / 280)), cornerDeg: params.cornerDeg }) : loopToNodes(V, params); if (nodes && nodes.length > 1) subs.push(nodes); }
       if (subs.length) layers.push({ col: pal[lab].map(Math.round), subs });
     }
     return { layers, W, H };
@@ -464,9 +467,9 @@
           try {
             const op = options(), d = getPx(im, side()); op.speckle = Math.max(0, Math.round(op.speckle * (d.W * d.H) / (1000 * 1000 * 0.75)));
             let r = await Tr.processAsync(d.px, d.W, d.H, op, p => SD.toast('Vektorisiere … ' + Math.round(p * 100) + ' %'));
-            const BUDGET = 50000, nn = Tr.countNodes(r);
+            const BUDGET = 110000, nn = Tr.countNodes(r);
             if (nn > BUDGET) {   // zu viele Knoten würden das Programm ausbremsen: gröber vereinfachen und noch einmal rechnen
-              op.epsMul = Math.min(6, Math.pow(nn / BUDGET, 1.15)); op.simple = true;
+              op.epsMul = Math.min(1.8, Math.pow(nn / BUDGET, 0.8)); op.simple = true;
               r = await Tr.processAsync(d.px, d.W, d.H, op, p => SD.toast('Vereinfache (' + nn + ' Knoten waren zu viele) … ' + Math.round(p * 100) + ' %'));
             }
             if (!r.layers.length) { SD.toast('Es wurde nichts erkannt.'); return; }
