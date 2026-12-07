@@ -746,9 +746,7 @@
         if (r && r.src === 'Füllung' && e.shiftKey) { const f = M.findObj(pg, id); let o = f && f.o; if (o && o.type === 'group') o = o.children[0]; stroke = o && o.stroke && o.stroke.col; col = stroke; }
         if (col) {
           col = asDocMode(col); const wasStroke = !!stroke; this.picked = col; S.fillCol = col; SD.emit('propchange'); SD.setCursor(bucketCursor(col));
-          const sel = SD.selObjs();
-          if (sel.length) { if (wasStroke) SD.setStrokeColor(col); else SD.setFillColor(col); SD.toast('Farbe ' + U.colLabel(col) + ' direkt auf die Auswahl angewendet – weitere Objekte anklicken (Esc beendet)'); }
-          else SD.toast('Farbe aufgenommen: ' + U.colLabel(col) + ' – jetzt auf ein Objekt klicken (Umschalt: Umriss, Esc beendet)');
+          SD.toast('Farbe aufgenommen: ' + U.colLabel(col) + ' – jetzt auf ein Objekt klicken (Umschalt: Umriss, Esc beendet)');
         }
         else if (r && r.wait) SD.toast('Bild wird geladen – gleich nochmal klicken.');
         else SD.toast('Dieses Objekt hat keine Farbe.');
