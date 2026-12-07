@@ -394,6 +394,7 @@
     move(e, p) {
       if (!this.d) return; let q = SD.snapPoint(p), a = this.d.a;
       if (e.ctrlKey) { const ang = Math.round(Math.atan2(q[1] - a[1], q[0] - a[0]) / (Math.PI / 12)) * (Math.PI / 12), l = Math.hypot(q[0] - a[0], q[1] - a[1]); q = [a[0] + Math.cos(ang) * l, a[1] + Math.sin(ang) * l]; }
+      else { const tol = px(6), dx = q[0] - a[0], dy = q[1] - a[1]; if (Math.abs(dy) < tol && Math.abs(dx) > tol * 2) q = [q[0], a[1]]; else if (Math.abs(dx) < tol && Math.abs(dy) > tol * 2) q = [a[0], q[1]]; }   // leichtes Einrasten waagerecht/senkrecht
       this.d.b = q; SD.setTmp([mkPath([{ x: a[0], y: a[1] }, { x: q[0], y: q[1] }], false)]);
     },
     up() {
