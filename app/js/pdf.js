@@ -43,7 +43,7 @@
   }
   function dashOps(st) {
     const u = Math.max(st.w, 0.3);
-    const d = { dash: [u * 4, u * 3], dot: [0.01, u * 2], dashdot: [u * 4, u * 2, 0.01, u * 2] }[st.dash];
+    const d = st.dashes && st.dashes.length && st.dash === 'dash' ? st.dashes.map(v => Math.max(v * st.w, 0.01)) : { dash: [u * 4, u * 3], dot: [0.01, u * 2], dashdot: [u * 4, u * 2, 0.01, u * 2] }[st.dash];
     return d ? `[${d.map(fx).join(' ')}] 0 d\n` : '[] 0 d\n';
   }
 
@@ -65,7 +65,7 @@
         cs += 'q\n';
         if (op < 1) cs += `/${gsId(op)} gs\n`;
         if (fill) cs += colorOps(fill, false);
-        if (st) cs += colorOps(st.col, true) + `${fx(st.w)} w\n${{ butt: 0, round: 1, square: 2 }[st.cap] || 0} J\n${{ miter: 0, round: 1, bevel: 2 }[st.join] || 0} j\n` + dashOps(st);
+        if (st) cs += colorOps(st.col, true) + `${fx(st.w)} w\n${{ butt: 0, round: 1, square: 2 }[st.cap] || 0} J\n${{ miter: 0, round: 1, bevel: 2 }[st.join] || 0} j\n` + (st.miterAngle > 0 ? `${fx(Math.min(100, Math.max(1, 1 / Math.sin(Math.min(179, st.miterAngle) * Math.PI / 360))))} M\n` : '') + dashOps(st);
         cs += pathOps(v) + (fill && st ? 'B*\n' : fill ? 'f*\n' : 'S\n') + 'Q\n';
         return;
       }

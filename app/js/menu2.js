@@ -60,6 +60,7 @@
       { sub: 'Sperren', items: [['Objekt sperren', 'obj.lock', '', dis(N0)], ['Alle entsperren', 'obj.unlockall']] }, '-',
       { sub: 'Formen', items: [['Vereinen', 'bool.union', '', dis(N2)], ['Abziehen (hinten minus vorn)', 'bool.subtract', '', dis(N2)], ['Abziehen (vorn minus hinten)', 'bool.subfront', '', dis(N2)], ['Schnittmenge', 'bool.intersect', '', dis(N2)]] },
       ['Kombinieren', 'obj.combine', 'Strg+L', dis(N2)], ['Kombination aufheben', 'obj.break', 'Strg+K', dis(() => !sels().some(o => o.subs && o.subs.length))], '-',
+      ['Umrissstift…', 'obj.pen', 'F12', dis(() => false)],
       ['In Kurven konvertieren', 'obj.curves', 'Strg+Q', dis(N0)], ['In Bitmap konvertieren…', 'bmp.convert', '', dis(N0)], ['Umriss in Objekt umwandeln', 'obj.outline', 'Strg+Umschalt+Q', dis(N0)], ['Kurven verbinden', 'obj.join', '', dis(() => sels().length !== 2)], '-',
       ['Eigenschaften', 'win.props', 'Alt+Eingabe'], ['Objekte', 'win.objects'], ['Seiten', 'win.pages']]],
     ['Effekte', [
@@ -131,7 +132,7 @@
   A['edit.seltext'] = () => { const ids = []; SD.page().layers.forEach(l => { if (l.visible && !l.locked) l.objs.forEach(o => { if (o.type === 'text' && !o.locked && !o.hidden) ids.push(o.id); }); }); SD.setSel(ids); };
   A['edit.copyprops'] = () => {
     const targets = sels().map(o => o.id);
-    const c = ['Füllung', 'Kontur', 'Transparenz', 'Schatten'].map(l => { const i = h('input', { type: 'checkbox', checked: true }); return { l, i }; });
+    const c = ['Füllung', 'Umriss', 'Transparenz', 'Schatten'].map(l => { const i = h('input', { type: 'checkbox', checked: true }); return { l, i }; });
     SD.dialog({ title: 'Eigenschaften kopieren von', width: 340, body: [h('div', {}, 'Folgendes übernehmen:')].concat(c.map(x => h('label', { class: 'frow' }, h('span', {}, x.l), x.i))).concat([h('div', { class: 'note' }, 'Danach auf das Objekt klicken, von dem die Eigenschaften kopiert werden sollen.')]),
       buttons: [{ label: 'Abbrechen' }, { label: 'OK', primary: true, onclick: () => { S._copyProps = { targets, what: c.map(x => x.i.checked) }; SD.setTool('copyprops'); SD.toast('Quellobjekt anklicken'); } }] });
   };
@@ -338,7 +339,7 @@
   /* ---------- Tastenkürzel ergänzen ---------- */
   Object.assign(SD.KEYS, {
     'ctrl+shift+v': 'edit.pastein', 'ctrl+f': 'edit.find', 'ctrl+shift+d': 'edit.multidup', 'f9': 'view.fullpreview', 'alt+q': 'snap.off', 'ctrl+j': 'tools.options',
-    'ctrl+shift+t': 'text.edit', 'ctrl+f8': 'text.convert', 'ctrl+f9': 'fx.contour', 'ctrl+shift+q': 'obj.outline', 'alt+shift+r': 'view.rulers', 'ctrl++': 'view.in', 'ctrl+-': 'view.out', 'ctrl+=': 'view.in', 'alt+enter': 'win.props'
+    'ctrl+shift+t': 'text.edit', 'ctrl+f8': 'text.convert', 'ctrl+f9': 'fx.contour', 'ctrl+shift+q': 'obj.outline', 'alt+shift+r': 'view.rulers', 'ctrl++': 'view.in', 'ctrl+-': 'view.out', 'ctrl+=': 'view.in', 'alt+enter': 'win.props', 'f12': 'obj.pen'
   });
   delete SD.KEYS['ctrl+w'];
 })(window.SD);

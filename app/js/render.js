@@ -116,7 +116,7 @@
   R.strokeAttr = function (o) {
     const s = o.stroke;
     if (!s || !s.col || !(s.w > 0)) return 'stroke="none"';
-    let a = `stroke="${U.css(s.col)}" stroke-width="${U.f(s.w)}" stroke-linecap="${s.dash === 'dot' ? 'round' : s.cap || 'butt'}" stroke-linejoin="${s.join || 'miter'}"`;
+    let a = `stroke="${U.css(s.col)}" stroke-width="${U.f(s.w)}" stroke-linecap="${s.dash === 'dot' ? 'round' : s.cap || 'butt'}" stroke-linejoin="${s.join || 'miter'}"${s.join !== 'round' && s.join !== 'bevel' && s.miterAngle > 0 ? ` stroke-miterlimit="${U.f(Math.min(100, Math.max(1, 1 / Math.sin(Math.min(179, s.miterAngle) * Math.PI / 360))))}"` : ''}`;
     const d = s.dashes && s.dashes.length ? s.dashes.map(v => U.f(Math.max(v * s.w, 0.01))).join(' ') : dashArr(s.dash, s.w);
     if (d) a += ` stroke-dasharray="${d}"`;
     return a;

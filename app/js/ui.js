@@ -335,11 +335,11 @@
     const btn = h('div', { class: 'pal-btn', title: 'Palette wählen / CMYK ↔ RGB umschalten', html: '<svg width="14" height="14" viewBox="0 0 14 14"><rect x="1" y="1" width="5" height="5" fill="#e4002b"/><rect x="8" y="1" width="5" height="5" fill="#0072ce"/><rect x="1" y="8" width="5" height="5" fill="#2e9f3f"/><rect x="8" y="8" width="5" height="5" fill="#fdb913"/></svg><span>▾</span>' });
     btn.addEventListener('click', e => { e.stopPropagation(); palMenu(btn); });
     const inner = h('div', { class: 'pal-in' });
-    const none = h('div', { class: 'sw none', title: 'Keine (Linksklick: Füllung, Rechtsklick: Kontur)' });
+    const none = h('div', { class: 'sw none', title: 'Keine (Linksklick: Füllung, Rechtsklick: Umriss)' });
     none.addEventListener('click', () => SD.setFillColor(null)); none.addEventListener('contextmenu', e => { e.preventDefault(); SD.setStrokeColor(null); });
     inner.append(none);
     PAL.forEach(col => {
-      const sw = h('div', { class: 'sw', style: `background:${U.css(col)}`, title: U.colLabel(col) + ' (Linksklick: Füllung, Rechtsklick: Kontur)' });
+      const sw = h('div', { class: 'sw', style: `background:${U.css(col)}`, title: U.colLabel(col) + ' (Linksklick: Füllung, Rechtsklick: Umriss)' });
       sw.addEventListener('click', () => SD.setFillColor(U.clone(col)));
       sw.addEventListener('contextmenu', e => { e.preventDefault(); SD.setStrokeColor(U.clone(col)); });
       inner.append(sw);
@@ -398,7 +398,7 @@
     text: 'Klicken für künstlerischen Text, Ziehen für Absatztext.', table: 'Ziehen, um eine Tabelle aufzuziehen.', dim_par: 'Zwei Punkte setzen, dann Abstand der Maßlinie klicken.',
     dim_hv: 'Zwei Punkte setzen, dann Abstand der Maßlinie klicken.', dim_angle: 'Scheitel, ersten und zweiten Schenkel, dann Radius klicken.', dim_seg: 'Auf ein Segment klicken, dann Abstand klicken.',
     callout: 'Pfeilspitze, Knick, Textende klicken.', shadow: 'Objekt anklicken und ziehen: Schatten. Vom Objektrand aus ziehen: Schatten geht von dieser Kante weg.', contour: 'Objekt anklicken und nach außen ziehen: Kontur. Die Breite steht in der Eigenschaftsleiste.', trans: 'Objekt anklicken und ziehen: Transparenzverlauf.',
-    pipette: 'Farbe aufnehmen, dann auf ein Objekt klicken (Umschalt: Kontur).', fill: 'Objekt anklicken und ziehen: Farbverlauf. Klick: Füllung setzen.', freeselect: 'Ziehen, um Objekte einzukreisen.', freetransform: 'Ziehen zum Drehen.'
+    pipette: 'Farbe aufnehmen, dann auf ein Objekt klicken (Umschalt: Umriss).', fill: 'Objekt anklicken und ziehen: Farbverlauf. Klick: Füllung setzen.', freeselect: 'Ziehen, um Objekte einzukreisen.', freetransform: 'Ziehen zum Drehen.'
   };
   function typeName(o) {
     const n = { rect: 'Rechteck', ellipse: 'Ellipse', polygon: 'Polygon', star: 'Stern', triangle: 'Dreieck', arrow: 'Pfeil', heart: 'Herz' };
@@ -409,7 +409,7 @@
   function pickStatus(stroke) {
     const sel = SD.selObjs(), o = sel[0];
     const cur = stroke ? (o && o.stroke ? o.stroke.col : S.opts.defaultStroke.col) : (o ? (o.fill ? o.fill.col : null) : S.fillCol);
-    SD.pickColor(cur, stroke ? 'Konturfarbe' : 'Gleichmäßige Füllung', c => {
+    SD.pickColor(cur, stroke ? 'Umrissfarbe' : 'Gleichmäßige Füllung', c => {
       if (sel.length) { if (stroke) SD.setStrokeColor(c); else SD.setFillColor(c); }
       else if (stroke) S.opts.defaultStroke.col = c; else { S.opts.defaultFill = c ? { t: 'solid', col: c } : null; if (c) S.fillCol = c; }
       SD.emit('sel');
@@ -432,7 +432,7 @@
     bar.innerHTML = '';
     bar.append(h('span', { class: 'st-l' }, txt, imgInfo ? h('span', { style: 'margin-left:36px' }, imgInfo) : ''), h('span', { class: 'st-sp' }), h('span', { class: 'st-xy', id: 'xy' }, ''),
       h('span', { class: 'st-ind', title: 'Füllung – Doppelklick: Farbe wählen', style: 'cursor:pointer', ondblclick: () => pickStatus(false) }, h('i', { class: 'swatch', style: fillCol ? `background:${U.css(fillCol)}` : 'background:#fff url(data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'14\' height=\'14\'><path d=\'M1 13L13 1\' stroke=\'red\'/></svg>)' }), fillCol ? U.colLabel(fillCol) : 'Keine'),
-      h('span', { class: 'st-ind', title: 'Kontur – Doppelklick: Farbe wählen', style: 'cursor:pointer', ondblclick: () => pickStatus(true) }, h('i', { class: 'swatch pen', style: strokeCol ? `background:${U.css(strokeCol)}` : 'background:#fff' }), strokeCol ? U.colLabel(strokeCol) + ' ' + R.fmt(o.stroke.w) : 'Keine'));
+      h('span', { class: 'st-ind', title: 'Umriss – Doppelklick: Umrissstift', style: 'cursor:pointer', ondblclick: () => SD.penDialog() }, h('i', { class: 'swatch pen', style: strokeCol ? `background:${U.css(strokeCol)}` : 'background:#fff' }), strokeCol ? U.colLabel(strokeCol) + ' ' + R.fmt(o.stroke.w) : 'Keine'));
   }
   SD.on('sel', buildStatus); SD.on('tool', buildStatus); SD.on('doc', buildStatus); SD.on('dirty', buildStatus);
   SD.on('cursor', p => {

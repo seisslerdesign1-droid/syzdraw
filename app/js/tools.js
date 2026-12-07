@@ -700,7 +700,7 @@
         if (o && o.type === 'group') o = o.children[0];
         if (o) { col = o.fill && o.fill.col ? o.fill.col : (o.fill ? null : null); stroke = o.stroke && o.stroke.col; if (e.shiftKey) col = stroke; }
         if (!o) col = U.WHITE;
-        if (col) { this.picked = col; S.fillCol = col; SD.emit('propchange'); SD.toast('Farbe aufgenommen: ' + U.colLabel(col) + ' – jetzt auf ein Objekt klicken (Umschalt: Kontur)'); SD.setCursor('copy'); }
+        if (col) { this.picked = col; S.fillCol = col; SD.emit('propchange'); SD.toast('Farbe aufgenommen: ' + U.colLabel(col) + ' – jetzt auf ein Objekt klicken (Umschalt: Umriss)'); SD.setCursor('copy'); }
         else SD.toast('Dieses Objekt hat keine Farbe.');
       } else {
         if (id) {

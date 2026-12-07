@@ -204,9 +204,9 @@
 
   function addStroke(add, sels) {
     const o = sels[0], u = R.UNITS[R.unit()].l;
-    add(sep(), h('span', { class: 'plab' }, 'Kontur:'), colorBtn('Konturfarbe', () => (sels[0] ? (sels[0].stroke && sels[0].stroke.col) : S.opts.defaultStroke.col), c => { if (sels.length) SD.setStrokeColor(c); else S.opts.defaultStroke.col = c; }, true),
-      num('Konturstärke', () => R.toU(sels[0] ? (sels[0].stroke ? sels[0].stroke.w : 0) : S.opts.defaultStroke.w), v => { const w = Math.max(0, R.fromU(v)); if (sels.length) SD.setStyle(x => { strokeOf(x).w = w; if (w > 0 && !x.stroke.col) x.stroke.col = U.clone(U.BLACK); }, 'Konturstärke'); else S.opts.defaultStroke.w = w; }, { unit: u, w: 54, d: 3, presets: STROKE_PRE }),
-      sel('Linienstil', [['solid', '────'], ['dash', '─ ─ ─'], ['dot', '· · · ·'], ['dashdot', '─ · ─']], () => (sels[0] && sels[0].stroke ? sels[0].stroke.dash : 'solid') || 'solid', v => { if (sels.length) SD.setStyle(x => { strokeOf(x).dash = v; }, 'Linienstil'); else S.opts.defaultStroke.dash = v; }, { w: 70 }));
+    add(sep(), h('span', { class: 'plab' }, 'Umriss:'), colorBtn('Umrissfarbe', () => (sels[0] ? (sels[0].stroke && sels[0].stroke.col) : S.opts.defaultStroke.col), c => { if (sels.length) SD.setStrokeColor(c); else S.opts.defaultStroke.col = c; }, true),
+      num('Umrissbreite', () => R.toU(sels[0] ? (sels[0].stroke ? sels[0].stroke.w : 0) : S.opts.defaultStroke.w), v => { const w = Math.max(0, R.fromU(v)); if (sels.length) SD.setStyle(x => { strokeOf(x).w = w; if (w > 0 && !x.stroke.col) x.stroke.col = U.clone(U.BLACK); }, 'Umrissbreite'); else S.opts.defaultStroke.w = w; }, { unit: u, w: 54, d: 3, presets: STROKE_PRE }),
+      sel('Linienstil', [['solid', '────'], ['dash', '─ ─ ─'], ['dot', '· · · ·'], ['dashdot', '─ · ─']], () => (sels[0] && sels[0].stroke ? sels[0].stroke.dash : 'solid') || 'solid', v => { if (sels.length) SD.setStyle(x => { strokeOf(x).dash = v; }, 'Linienstil'); else S.opts.defaultStroke.dash = v; }, { w: 70 }), tbtn('Stift…', 'Umrissstift (F12)', () => SD.penDialog()));
   }
 
   const SQ = (f1, f2, extra) => `<svg viewBox="0 0 20 20" width="20" height="20" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">${extra || ''}<rect x="2.5" y="2.5" width="9" height="9" fill="${f1}"/><rect x="8.5" y="8.5" width="9" height="9" fill="${f2}"/></svg>`;
@@ -408,8 +408,8 @@
     const u = R.UNITS[R.unit()].l;
     b.append(sect('Füllung'), h('div', { class: 'dk-col' }, fillType, h('div', { class: 'dk-icons' }, h('span', { class: 'pl' }, 'Farbe 1'), colorBtn('Farbe 1', () => (o.fill ? o.fill.col : null), c => SD.setFillColor(c), true), col2 ? [h('span', { class: 'pl' }, 'Farbe 2'), colorBtn('Farbe 2', () => o.fill.c2, c => SD.setStyle(x => { if (x.fill && x.fill.t !== 'solid') x.fill.c2 = c || U.WHITE; }, 'Verlauf'))] : null),
       o.fill && o.fill.t === 'linear' ? num('Winkel', () => o.fill.angle || 0, v => SD.setStyle(x => { if (x.fill && x.fill.t === 'linear') { x.fill.angle = v; delete x.fill.g; } }, 'Verlauf'), { label: 'Winkel:', unit: '°', w: 70, d: 0 }) : null),
-      sect('Kontur'), h('div', { class: 'dk-col' }, h('div', { class: 'dk-icons' }, h('span', { class: 'pl' }, 'Farbe'), colorBtn('Konturfarbe', () => (o.stroke && o.stroke.col), c => SD.setStrokeColor(c), true)),
-        num('Breite', () => R.toU(o.stroke ? o.stroke.w : 0), v => SD.setStyle(x => { strokeOf(x).w = Math.max(0, R.fromU(v)); if (x.stroke.w > 0 && !x.stroke.col) x.stroke.col = U.clone(U.BLACK); }, 'Konturstärke'), { label: 'Breite:', unit: u, w: 70 }),
+      sect('Umriss'), h('div', { class: 'dk-col' }, h('div', { class: 'dk-icons' }, h('span', { class: 'pl' }, 'Farbe'), colorBtn('Umrissfarbe', () => (o.stroke && o.stroke.col), c => SD.setStrokeColor(c), true)),
+        num('Breite', () => R.toU(o.stroke ? o.stroke.w : 0), v => SD.setStyle(x => { strokeOf(x).w = Math.max(0, R.fromU(v)); if (x.stroke.w > 0 && !x.stroke.col) x.stroke.col = U.clone(U.BLACK); }, 'Umrissbreite'), { label: 'Breite:', unit: u, w: 70 }),
         sel('Linienstil', [['solid', 'Durchgehend'], ['dash', 'Gestrichelt'], ['dot', 'Gepunktet'], ['dashdot', 'Strich-Punkt']], () => (o.stroke && o.stroke.dash) || 'solid', v => SD.setStyle(x => { strokeOf(x).dash = v; }, 'Linienstil'), { label: 'Stil:' }),
         sel('Ecken', [['miter', 'Spitz'], ['round', 'Rund'], ['bevel', 'Abgeschrägt']], () => (o.stroke && o.stroke.join) || 'miter', v => SD.setStyle(x => { strokeOf(x).join = v; }, 'Ecken'), { label: 'Ecken:' }),
         sel('Enden', [['butt', 'Flach'], ['round', 'Rund'], ['square', 'Quadratisch']], () => (o.stroke && o.stroke.cap) || 'butt', v => SD.setStyle(x => { strokeOf(x).cap = v; }, 'Enden'), { label: 'Enden:' })),

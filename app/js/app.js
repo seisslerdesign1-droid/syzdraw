@@ -325,7 +325,7 @@
   };
   SD.setStrokeColor = function (col) {
     if (col) pushRecent(col);
-    SD.setStyle(o => { if (!o.stroke) o.stroke = { w: 0.2, dash: 'solid', cap: 'butt', join: 'miter' }; o.stroke.col = col ? U.clone(col) : null; if (col && !(o.stroke.w > 0)) o.stroke.w = 0.2; }, 'Kontur');
+    SD.setStyle(o => { if (!o.stroke) o.stroke = { w: 0.2, dash: 'solid', cap: 'butt', join: 'miter' }; o.stroke.col = col ? U.clone(col) : null; if (col && !(o.stroke.w > 0)) o.stroke.w = 0.2; }, 'Umriss');
   };
   function pushRecent(col) {
     S.recent = S.recent.filter(c => !U.colEq(c, col)); S.recent.unshift(col); S.recent = S.recent.slice(0, 24); SD.emit('recent');
