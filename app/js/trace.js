@@ -535,12 +535,13 @@
     const options = (W, H) => {
       const sc = Math.max(W, H) / 1672, c = +colors.value, bw = mode.value === 'bw';
       const cp = c <= 16 ? 5 : c <= 40 ? 6 : c <= 80 ? 7 : 8;
-      const flat = bw || c <= 80;
-      const fl = flat ? { mode: mode.value, auto: false, colors: c, speckle: Math.max(0, Math.round(Tr.speckleFor(+detail.value) * (W * H) / (1000 * 1000 * 0.75))), blur: Math.round(+edge.value / 33), overlap: true, pre: false } : null;
-      return { mode: mode.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, flat: fl, vt: flat ? {
-        clustering: 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline', filterSpeckle: 0, colorPrecision: 8, layerDifference: 0,
-        cornerThreshold: Math.round(+corner.value * 0.6), lengthThreshold: 4, spliceThreshold: 45,
-        simplify: Math.min(2.2, Math.max(0.6, (0.4 + +smooth.value / 100 * 4) * Math.max(0.7, sc))), pathPrecision: 2 } : {
+      const few = bw || c <= 80;     // Logo, Clipart, Strichgrafik: gröbere Farbstufen, stärkere Glättung, kleine Zacken werden gefiltert
+      return { mode: mode.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, flat: null, vt: few ? {
+        clustering: bw ? 'bw' : 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline',
+        filterSpeckle: Math.max(0, Math.round(Math.pow((100 - +detail.value) / 100, 1.2) * 40 * sc)),
+        colorPrecision: c <= 16 ? 4 : c <= 40 ? 5 : 6, layerDifference: Math.max(12, Math.min(40, Math.round(700 / c))),
+        cornerThreshold: Math.round(+corner.value * 0.75), lengthThreshold: 8, spliceThreshold: 45,
+        simplify: Math.min(4, (0.5 + +smooth.value / 100 * 8) * Math.max(0.7, sc)), pathPrecision: 2 } : {
         clustering: bw ? 'bw' : 'color-cluster', hierarchical: overlap.checked ? 'stacked' : 'cutout', mode: 'spline',
         filterSpeckle: Math.max(0, Math.round(Math.pow((100 - +detail.value) / 100, 1.5) * 55 * sc)),
         colorPrecision: cp, layerDifference: Math.max(3, Math.min(24, Math.round(300 / c))),
@@ -576,7 +577,7 @@
         SD.toast('Vektorisiere … 0 %');
         setTimeout(async () => {
           try {
-            const fl0 = mode.value === 'bw' || +colors.value <= 80, d = getPx(im, fl0 ? Math.min(3000, side() * 2) : side(), fl0); let op = options(d.W, d.H);
+            const d = getPx(im, side()); let op = options(d.W, d.H);
             SD.toast('Vektorisiere … (kann bei hoher Qualität bis zu einer halben Minute dauern)');
             let r = await Tr.vtResult(d.px, d.W, d.H, op);
             const BUDGET = 150000, nn = Tr.countNodes(r);
