@@ -83,6 +83,7 @@
   SD.commit = function (label) {
     const D = SD.cur(), s = M.snapshot(D.doc);
     if (s === D.snap) { SD.refresh(); return; }
+    if (SD._coal && D.undo.length && (D.lbl || [])[D.lbl.length - 1] === (label || 'Änderung')) { D.snap = s; D.dirty = true; SD.emit('dirty'); SD.refresh(); SD.emit('sel'); return; }   /* Schieberegler: ein Verlaufseintrag */
     D.undo.push(D.snap); (D.lbl = D.lbl || []).push(label || 'Änderung'); if (D.undo.length > 120) { D.undo.shift(); D.lbl.shift(); }
     D.redo = []; D.rlbl = []; D.snap = s; D.dirty = true;
     SD.emit('dirty'); SD.refresh(); SD.emit('sel');

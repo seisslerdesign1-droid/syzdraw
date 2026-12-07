@@ -51,12 +51,24 @@
     updaters.push(upd); upd();
     const stepBase = opt.step || (opt.d === 0 || opt.unit === '%' || opt.unit === '°' ? 1 : 0.1);
     const bump = (dir, e) => { const st = stepBase * (e && e.shiftKey ? 10 : e && e.ctrlKey ? 0.1 : 1); let v = parse(inp.value); if (isNaN(v)) v = get() || 0; v = U.round(v + dir * st, 4); set(v); const was = document.activeElement === inp; if (was) inp.blur(); upd(); if (was) inp.focus(); };
-    const arrow = (dir, ch) => { const b = h('button', { class: 'arr', type: 'button', tabindex: -1, title: dir > 0 ? 'Erhöhen' : 'Verringern' }, ch); let t = null, iv = null;
-      const stop = () => { clearTimeout(t); clearInterval(iv); };
-      b.addEventListener('pointerdown', e => { e.preventDefault(); bump(dir, e); t = setTimeout(() => { iv = setInterval(() => bump(dir, e), 70); }, 450); });
-      ['pointerup', 'pointerleave', 'pointercancel'].forEach(n => b.addEventListener(n, stop)); return b; };
+    const arrow = (dir, ch) => { const b = h('button', { class: 'arr', type: 'button', tabindex: -1, title: dir > 0 ? 'Erhöhen' : 'Verringern' }, ch); let t = null, iv = null, n = 0;
+      const stop = () => { clearTimeout(t); clearInterval(iv); t = iv = null; window.removeEventListener('pointerup', stop, true); window.removeEventListener('pointercancel', stop, true); window.removeEventListener('mouseup', stop, true); window.removeEventListener('blur', stop); };
+      b.addEventListener('pointerdown', e => { e.preventDefault(); stop(); n = 0; const sh = e.shiftKey, ct = e.ctrlKey; bump(dir, e);
+        /* Loslassen immer abfangen – auch wenn die Leiste dabei neu aufgebaut wurde */
+        window.addEventListener('pointerup', stop, true); window.addEventListener('pointercancel', stop, true); window.addEventListener('mouseup', stop, true); window.addEventListener('blur', stop);
+        t = setTimeout(() => { iv = setInterval(() => { if (!b.isConnected || ++n > 400) { stop(); return; } bump(dir, { shiftKey: sh, ctrlKey: ct }); }, 80); }, 450); });
+      b.addEventListener('pointerleave', stop); return b; };
     inp.addEventListener('keydown', e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); bump(e.key === 'ArrowUp' ? 1 : -1, e); } });
-    return h('span', { class: 'pf' }, opt.label ? h('span', { class: 'pl' }, opt.label) : null, h('span', { class: 'spin' }, inp, h('span', { class: 'arrs' }, arrow(1, '▲'), arrow(-1, '▼'))), opt.unit ? h('span', { class: 'pu' }, opt.unit) : null);
+    let slide = null;
+    if (opt.slider) {
+      slide = h('input', { type: 'range', class: 'pslide', min: opt.slider[0], max: opt.slider[1], step: 1, title: label });
+      let first = true;
+      slide.addEventListener('pointerdown', () => { first = true; });
+      slide.addEventListener('input', () => { const v = parseFloat(slide.value); inp.value = String(v); SD._coal = !first; first = false; try { set(v); } finally { SD._coal = false; } });
+      const u0 = upd; const upd2 = () => { u0(); if (document.activeElement !== slide) { const v = get(); if (!isNaN(v)) slide.value = v; } };
+      updaters[updaters.length - 1] = upd2; upd2();
+    }
+    return h('span', { class: 'pf' }, opt.label ? h('span', { class: 'pl' }, opt.label) : null, h('span', { class: 'spin' }, inp, h('span', { class: 'arrs' }, arrow(1, '▲'), arrow(-1, '▼'))), opt.unit ? h('span', { class: 'pu' }, opt.unit) : null, slide);
   }
   function sel(label, options, get, set, opt) {
     opt = opt || {};
@@ -143,6 +155,7 @@
       addStroke(add, sels); return;
     }
     if (tool === 'shadow') { shadowBar(add, sels); return; }
+    if (tool === 'contour') { contourBar(add, sels); return; }
     if (tool === 'trans') { transBar(add, sels); return; }
     if (tool === 'fill' || tool === 'pipette') { fillBar(add, sels); return; }
     if (tool === 'freetransform') {
@@ -235,16 +248,27 @@
   function shadowBar(add, sels) {
     const o = sels[0], sh = () => (o && o.shadow) || { on: false, dx: 2, dy: 2, blur: 3, col: U.BLACK, op: 0.6 };
     const set = (k, v) => SD.setStyle(x => { x.shadow = Object.assign({ on: true, dx: 2, dy: 2, blur: 3, col: U.BLACK, op: 0.6 }, x.shadow || {}, { [k]: v, on: true }); }, 'Schatten');
-    if (!o) { add(h('span', { class: 'phint' }, 'Objekt auswählen, dann ziehen, um einen Schatten zu erzeugen.')); return; }
-    add(num('Versatz X', () => R.toU(sh().dx), v => set('dx', R.fromU(v)), { label: 'X:', w: 52, unit: R.UNITS[R.unit()].l }), num('Versatz Y', () => R.toU(sh().dy), v => set('dy', R.fromU(v)), { label: 'Y:', w: 52, unit: R.UNITS[R.unit()].l }),
-      num('Weichzeichnen', () => R.toU(sh().blur), v => set('blur', Math.max(0, R.fromU(v))), { label: 'Weichzeichnen:', w: 52 }), num('Deckkraft', () => sh().op * 100, v => set('op', U.clamp(v, 0, 100) / 100), { label: 'Deckkraft:', unit: '%', w: 44, d: 0 }),
+    if (!o) { add(h('span', { class: 'phint' }, 'Objekt auswählen, dann ziehen. Vom Rand aus ziehen: Schatten geht von dieser Kante weg.')); return; }
+    const un = R.UNITS[R.unit()].l, edge = () => !!sh().edge;
+    add(num('Versatz X', () => R.toU(edge() ? sh().vx || 0 : sh().dx), v => set(edge() ? 'vx' : 'dx', R.fromU(v)), { label: 'X:', w: 52, unit: un }), num('Versatz Y', () => R.toU(edge() ? sh().vy || 0 : sh().dy), v => set(edge() ? 'vy' : 'dy', R.fromU(v)), { label: 'Y:', w: 52, unit: un }),
+      num('Weichzeichnen', () => R.toU(sh().blur), v => set('blur', Math.max(0, R.fromU(v))), { label: 'Weichzeichnen:', w: 52 }), num('Deckkraft', () => sh().op * 100, v => set('op', U.clamp(v, 0, 100) / 100), { label: 'Deckkraft:', unit: '%', w: 44, d: 0, slider: [0, 100] }),
       colorBtn('Schattenfarbe', () => sh().col, c => set('col', c)), sep(), tbtn('Schatten entfernen', '', () => SD.run('fx.shadowoff')));
+  }
+  function contourBar(add, sels) {
+    const o = sels[0]; if (!o || o.type === 'group' || o.type === 'dim') { add(h('span', { class: 'phint' }, 'Objekt auswählen, dann nach außen ziehen, um eine Kontur zu erzeugen.')); return; }
+    const c = () => o.contour || { w: 0, steps: 1, join: 'round', col: S.contourCol || { m: 'rgb', v: [200, 20, 20] } };
+    const set = (k, v) => SD.setStyle(x => { x.contour = Object.assign({ w: 2, steps: 1, join: 'round', col: S.contourCol || { m: 'rgb', v: [200, 20, 20] } }, x.contour || {}, { [k]: v }); if (k === 'col') S.contourCol = v; }, 'Kontur');
+    add(num('Konturbreite', () => R.toU(c().w), v => set('w', Math.max(0, R.fromU(v))), { label: 'Breite:', w: 62, unit: R.UNITS[R.unit()].l, d: 3 }),
+      num('Schritte', () => c().steps, v => set('steps', U.clamp(Math.round(v), 1, 50)), { label: 'Schritte:', w: 40, d: 0 }), sep(),
+      sel('Konturecken', [['round', 'Runde Ecken'], ['miter', 'Spitze Ecken']], () => c().join || 'round', v => set('join', v), { label: 'Ecken:', w: 110 }),
+      colorBtn('Konturfarbe', () => c().col, col => set('col', col || U.BLACK)), colorBtn('Konturfarbe innen (bei mehreren Schritten)', () => c().col2 || c().col, col => set('col2', col || U.BLACK)), sep(),
+      tbtn('Kontur entfernen', '', () => SD.setStyle(x => { x.contour = null; }, 'Kontur entfernen')));
   }
   function transBar(add, sels) {
     const o = sels[0]; if (!o) { add(h('span', { class: 'phint' }, 'Objekt auswählen, dann ziehen für einen Transparenzverlauf.')); return; }
     const type = () => (o.trans && o.trans.t === 'linear' ? 'linear' : o.opacity < 1 ? 'uniform' : 'none');
     add(sel('Transparenztyp', [['none', 'Keine'], ['uniform', 'Einheitlich'], ['linear', 'Linear']], type, v => { SD.setStyle(x => { if (v === 'none') { x.opacity = 1; x.trans = null; } else if (v === 'uniform') { x.trans = null; if (x.opacity >= 1) x.opacity = 0.5; } else { x.opacity = 1; x.trans = x.trans && x.trans.t === 'linear' ? x.trans : { t: 'linear', a1: 0, a2: 100, angle: 90 }; } }, 'Transparenz'); lastSig = ''; }, { w: 100 }),
-      num('Transparenz', () => (1 - o.opacity) * 100, v => SD.setStyle(x => { x.opacity = 1 - U.clamp(v, 0, 100) / 100; }, 'Transparenz'), { label: 'Einheitlich:', unit: '%', w: 44, d: 0 }),
+      num('Transparenz', () => (1 - o.opacity) * 100, v => SD.setStyle(x => { x.opacity = 1 - U.clamp(v, 0, 100) / 100; }, 'Transparenz'), { label: 'Einheitlich:', unit: '%', w: 44, d: 0, slider: [0, 100] }),
       num('Anfang', () => (o.trans ? o.trans.a1 : 0), v => SD.setStyle(x => { if (x.trans) x.trans.a1 = U.clamp(v, 0, 100); }, 'Transparenz'), { label: 'Anfang:', unit: '%', w: 44, d: 0 }),
       num('Ende', () => (o.trans ? o.trans.a2 : 100), v => SD.setStyle(x => { if (x.trans) x.trans.a2 = U.clamp(v, 0, 100); }, 'Transparenz'), { label: 'Ende:', unit: '%', w: 44, d: 0 }));
   }

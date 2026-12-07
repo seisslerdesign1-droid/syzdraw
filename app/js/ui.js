@@ -162,7 +162,7 @@
     { id: 'shape', tools: [['rect', 'Rechteck', 'F6'], ['ellipse', 'Ellipse', 'F7'], ['polygon', 'Polygon', 'Y'], ['star', 'Stern', ''], ['triangle', 'Dreieck', ''], ['arrow', 'Pfeil', ''], ['heart', 'Herz', '']] },
     { id: 'text', tools: [['text', 'Text', 'F8'], ['table', 'Tabelle', '']] },
     { id: 'dim', tools: [['dim_par', 'Parallele Bemaßung', ''], ['dim_hv', 'Horizontale oder vertikale Bemaßung', ''], ['dim_angle', 'Winkelbemaßung', ''], ['dim_seg', 'Segmentbemaßung', ''], ['callout', '2-Segment-Beschriftungslinie', '']] },
-    { id: 'shadow', tools: [['shadow', 'Schatten', '']] },
+    { id: 'shadow', tools: [['shadow', 'Schatten', ''], ['contour', 'Kontur', '']] },
     { id: 'trans', tools: [['trans', 'Transparenz', '']] },
     { id: 'pipette', tools: [['pipette', 'Pipette', '']] },
     { id: 'fill', tools: [['fill', 'Füllung (Farbeimer)', '']] }
@@ -375,7 +375,7 @@
     star: 'Ziehen zum Zeichnen.', triangle: 'Ziehen zum Zeichnen.', arrow: 'Ziehen zum Zeichnen.', heart: 'Ziehen zum Zeichnen.',
     text: 'Klicken für künstlerischen Text, Ziehen für Absatztext.', table: 'Ziehen, um eine Tabelle aufzuziehen.', dim_par: 'Zwei Punkte setzen, dann Abstand der Maßlinie klicken.',
     dim_hv: 'Zwei Punkte setzen, dann Abstand der Maßlinie klicken.', dim_angle: 'Scheitel, ersten und zweiten Schenkel, dann Radius klicken.', dim_seg: 'Auf ein Segment klicken, dann Abstand klicken.',
-    callout: 'Pfeilspitze, Knick, Textende klicken.', shadow: 'Objekt anklicken und ziehen, um einen Schatten zu erzeugen.', trans: 'Objekt anklicken und ziehen: Transparenzverlauf.',
+    callout: 'Pfeilspitze, Knick, Textende klicken.', shadow: 'Objekt anklicken und ziehen: Schatten. Vom Objektrand aus ziehen: Schatten geht von dieser Kante weg.', contour: 'Objekt anklicken und nach außen ziehen: Kontur. Die Breite steht in der Eigenschaftsleiste.', trans: 'Objekt anklicken und ziehen: Transparenzverlauf.',
     pipette: 'Farbe aufnehmen, dann auf ein Objekt klicken (Umschalt: Kontur).', fill: 'Objekt anklicken und ziehen: Farbverlauf. Klick: Füllung setzen.', freeselect: 'Ziehen, um Objekte einzukreisen.', freetransform: 'Ziehen zum Drehen.'
   };
   function typeName(o) {

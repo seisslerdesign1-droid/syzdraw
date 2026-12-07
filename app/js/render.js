@@ -71,7 +71,8 @@
     if (f.t === 'solid') return U.css(f.col);
     const id = 'fg_' + o.id;
     const c = gradCoords(f);
-    if (f.t === 'linear') defs.push(`<linearGradient id="${id}" x1="${c[0]}" y1="${c[1]}" x2="${c[2]}" y2="${c[3]}"><stop offset="0" stop-color="${U.css(f.col)}"/><stop offset="1" stop-color="${U.css(f.c2)}"/></linearGradient>`);
+    const midStop = f.mid != null && Math.abs(f.mid - 0.5) > 0.001 ? (() => { const a = U.toRgb(f.col), b = U.toRgb(f.c2); return `<stop offset="${U.clamp(f.mid, 0.01, 0.99)}" stop-color="rgb(${a.map((v, i) => Math.round((v + b[i]) / 2)).join(',')})"/>`; })() : '';
+    if (f.t === 'linear') defs.push(`<linearGradient id="${id}" x1="${c[0]}" y1="${c[1]}" x2="${c[2]}" y2="${c[3]}"><stop offset="0" stop-color="${U.css(f.col)}"/>${midStop}<stop offset="1" stop-color="${U.css(f.c2)}"/></linearGradient>`);
     else defs.push(`<radialGradient id="${id}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${U.css(f.col)}"/><stop offset="1" stop-color="${U.css(f.c2)}"/></radialGradient>`);
     return `url(#${id})`;
   };
@@ -214,7 +215,7 @@
       const a = o.trans, id = 'mk_' + o.id, ang = U.rad(a.angle || 0), dx = Math.cos(ang) / 2, dy = Math.sin(ang) / 2;
       const g1 = Math.round(255 * (1 - a.a1 / 100)), g2 = Math.round(255 * (1 - a.a2 / 100));
       const c = a.g || [0.5 - dx, 0.5 - dy, 0.5 + dx, 0.5 + dy];
-      defs.push(`<linearGradient id="mg_${o.id}" gradientUnits="userSpaceOnUse" x1="${c[0]}" y1="${c[1]}" x2="${c[2]}" y2="${c[3]}"><stop offset="0" stop-color="rgb(${g1},${g1},${g1})"/><stop offset="1" stop-color="rgb(${g2},${g2},${g2})"/></linearGradient><mask id="${id}" maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox" x="-2" y="-2" width="5" height="5"><rect x="-2" y="-2" width="5" height="5" fill="url(#mg_${o.id})"/></mask>`);
+      defs.push(`<linearGradient id="mg_${o.id}" gradientUnits="userSpaceOnUse" x1="${c[0]}" y1="${c[1]}" x2="${c[2]}" y2="${c[3]}"><stop offset="0" stop-color="rgb(${g1},${g1},${g1})"/>${a.mid != null && Math.abs(a.mid - 0.5) > 0.001 ? `<stop offset="${U.clamp(a.mid, 0.01, 0.99)}" stop-color="rgb(${Math.round((g1 + g2) / 2)},${Math.round((g1 + g2) / 2)},${Math.round((g1 + g2) / 2)})"/>` : ''}<stop offset="1" stop-color="rgb(${g2},${g2},${g2})"/></linearGradient><mask id="${id}" maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox" x="-2" y="-2" width="5" height="5"><rect x="-2" y="-2" width="5" height="5" fill="url(#mg_${o.id})"/></mask>`);
       attrs += ` mask="url(#${id})"`;
     }
     const inner = o.type === 'dim' ? geom : `<g transform="${M.xf(o)}"${attrs}>${geom}</g>`;
@@ -227,8 +228,28 @@
     } else if (o.type === 'dim' && ctx.hit) {
       hit = `<rect x="${U.f(o.cx - o.w / 2 - 1)}" y="${U.f(o.cy - o.h / 2 - 1)}" width="${U.f(o.w + 2)}" height="${U.f(o.h + 2)}" fill="#000" fill-opacity="0"/>`;
     }
-    let fattr = '';
-    if (o.shadow && o.shadow.on !== false) {
+    let fattr = '', pre = '', idAttr = '';
+    if (o.contour && o.contour.w > 0 && o.type !== 'dim') {
+      const c = o.contour, n = Math.max(1, c.steps | 0), A = U.toRgb(c.col || U.BLACK), B = U.toRgb(c.col2 || c.col || U.BLACK);
+      for (let i = n; i >= 1; i--) {
+        const t = n > 1 ? (i - 1) / (n - 1) : 1, rgb = A.map((v, k) => Math.round(B[k] + (v - B[k]) * t));
+        const cl = Object.assign({}, o, { fill: { t: 'solid', col: { m: 'rgb', v: rgb } }, shadow: null, trans: null, opacity: 1, clip: null, contour: null,
+          stroke: { col: { m: 'rgb', v: rgb }, w: 2 * c.w * i / n / Math.max(0.0001, Math.min(o.fx || 1, o.fy || 1)), dash: 'solid', cap: c.join === 'miter' ? 'butt' : 'round', join: c.join === 'miter' ? 'miter' : 'round' } });
+        pre += `<g transform="${M.xf(o)}"${o.opacity < 1 ? ` opacity="${o.opacity}"` : ''}>${geomMarkup(cl, defs, ctx)}</g>`;
+      }
+    }
+    if (o.shadow && o.shadow.on !== false && o.shadow.edge && o.type !== 'dim') {
+      const sh = o.shadow, b = M.aabb(o), w = Math.max(b[2] - b[0], 0.01), hh = Math.max(b[3] - b[1], 0.01), vx = sh.vx || 0, vy = sh.vy || 0;
+      let m;
+      if (sh.edge === 'r') m = [-vx / w, -vy / w, 0, 1, b[2] * (1 + vx / w), vy * b[2] / w];
+      else if (sh.edge === 'l') m = [vx / w, vy / w, 0, 1, b[0] - vx * b[0] / w, -vy * b[0] / w];
+      else if (sh.edge === 't') m = [1, 0, vx / hh, vy / hh, -vx * b[1] / hh, b[1] - vy * b[1] / hh];
+      else m = [1, 0, -vx / hh, -vy / hh, vx * b[3] / hh, b[3] * (1 + vy / hh)];
+      const rgb = U.toRgb(sh.col || U.BLACK);
+      defs.push(`<filter id="sf_${o.id}" x="-60%" y="-60%" width="220%" height="220%"><feFlood flood-color="rgb(${rgb.join(',')})" flood-opacity="${sh.op == null ? 0.6 : sh.op}"/><feComposite in2="SourceAlpha" operator="in"/>${sh.blur > 0 ? `<feGaussianBlur stdDeviation="${U.f(sh.blur / 2)}"/>` : ''}</filter>`);
+      pre += `<use href="#in_${o.id}" transform="matrix(${m.map(U.f).join(' ')})" filter="url(#sf_${o.id})"/>`;
+      idAttr = ` id="in_${o.id}"`;
+    } else if (o.shadow && o.shadow.on !== false) {
       const sh = o.shadow, b = M.aabb(o), pad = Math.abs(sh.dx) + Math.abs(sh.dy) + sh.blur * 3 + 5;
       const rgb = U.toRgb(sh.col || U.BLACK);
       defs.push(`<filter id="sh_${o.id}" filterUnits="userSpaceOnUse" x="${U.f(b[0] - pad)}" y="${U.f(b[1] - pad)}" width="${U.f(b[2] - b[0] + 2 * pad)}" height="${U.f(b[3] - b[1] + 2 * pad)}"><feDropShadow dx="${sh.dx}" dy="${sh.dy}" stdDeviation="${U.f(sh.blur / 2)}" flood-color="rgb(${rgb.join(',')})" flood-opacity="${sh.op == null ? 0.6 : sh.op}"/></filter>`);
@@ -238,7 +259,7 @@
       defs.push(`<clipPath id="cp_${o.id}" clipPathUnits="userSpaceOnUse"><rect x="${U.f(o.clip[0])}" y="${U.f(o.clip[1])}" width="${U.f(o.clip[2])}" height="${U.f(o.clip[3])}"/></clipPath>`);
       fattr += ` clip-path="url(#cp_${o.id})"`;
     }
-    return `<g data-id="${o.id}"${fattr}${outer}${o.locked ? ' data-lk="1"' : ''}>${inner}${hit}</g>`;
+    return `<g data-id="${o.id}"${fattr}${outer}${o.locked ? ' data-lk="1"' : ''}>${pre}${idAttr ? `<g${idAttr}>${inner}</g>` : inner}${hit}</g>`;
   };
 
   R.pageMarkup = function (doc, page, opts) {

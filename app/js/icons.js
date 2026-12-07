@@ -57,6 +57,7 @@
     dim_angle: '<path d="M4 16L16 16M4 16L13 5"/><path d="M9 16a5 5 0 0 0-1.800-3.800"/>',
     dim_seg: '<path d="M3.5 15l3-6 4 3 4-8"/><path d="M3 17.500h14"/>',
     callout: '<path d="M3.5 15.5l6-6h7"/><path d="M3.5 15.5L6 14M3.5 15.5L5 13" /><path d="M11 7h6" opacity="0"/>',
+    contour: '<rect x="7" y="7" width="6" height="6"/><rect x="3.5" y="3.5" width="13" height="13" rx="3" opacity=".6"/>',
     shadow: '<rect x="3" y="3" width="10" height="10"/><path d="M6 16h10V6" opacity=".55"/>',
     trans: '<rect x="3" y="3" width="14" height="14"/><path d="M3 9h14M3 14h14M9 3v14M14 3v14" opacity=".35"/>',
     pipette: '<path d="M16 3.5a2 2 0 0 1 0 3L14 8.5 11.500 6 13.500 4a2 2 0 0 1 2.500-.5z"/><path d="M11 6.5L4 13.500V16h2.500l7-7"/>',

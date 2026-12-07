@@ -6,7 +6,7 @@
   let tmp = [];                     // temporäre Vorschau-Objekte
   let ovx = '';                     // zusätzliches Overlay-Markup
   SD.tempObjs = () => tmp;
-  SD.overlayExtra = () => ovx + (SD.snapMark ? snapOv() : '') + (SD.nodeOverlay ? SD.nodeOverlay() : '') + (SD.rdOverlay ? SD.rdOverlay() : '');
+  SD.overlayExtra = () => ovx + (SD.snapMark ? snapOv() : '') + (SD.nodeOverlay ? SD.nodeOverlay() : '') + (SD.rdOverlay ? SD.rdOverlay() : '') + (SD.fxOverlay ? SD.fxOverlay() : '');
   SD.setTmp = (list, ov) => {
     const noObjs = !tmp.length && !(list && list.length);
     tmp = list || []; ovx = ov || '';
