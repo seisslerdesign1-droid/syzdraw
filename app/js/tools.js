@@ -551,26 +551,43 @@
   /* =============== Beschneiden =============== */
   T.crop = {
     cursor: 'crosshair', d: null, box: null,
+    hit(p) {                                   // Griff (0-7) unter dem Zeiger, 8 = innen
+      const b = this.box; if (!b) return -1; const t = px(7), xs = [b[0], (b[0] + b[2]) / 2, b[2]], ys = [b[1], (b[1] + b[3]) / 2, b[3]];
+      const hs = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1]];
+      for (let i = 0; i < 8; i++) if (Math.abs(p[0] - xs[hs[i][0]]) <= t && Math.abs(p[1] - ys[hs[i][1]]) <= t) return i;
+      return p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3] ? 8 : -1;
+    },
     down(e, p) {
       // Doppelklick selbst erkennen (das Overlay wird beim Klicken neu gezeichnet, dadurch feuert der Browser kein dblclick)
       const now = performance.now(), L = this.last; this.last = { t: now, p };
-      if (L && now - L.t < 500 && Math.hypot(p[0] - L.p[0], p[1] - L.p[1]) < px(8) && this.box && p[0] >= this.box[0] && p[0] <= this.box[2] && p[1] >= this.box[1] && p[1] <= this.box[3]) { this.last = null; this.d = null; this.apply(); return; }
+      const hh = this.hit(p);
+      if (L && now - L.t < 500 && Math.hypot(p[0] - L.p[0], p[1] - L.p[1]) < px(8) && hh === 8) { this.last = null; this.d = null; this.apply(); return; }
+      if (hh >= 0) { this.d = { mode: 'edit', h: hh, a: p, b0: this.box.slice(), moved: false }; return; }
       this.d = { a: p, moved: false, keep: this.box ? this.box.slice() : null };
     },
     move(e, p) {
-      if (!this.d) return;
+      if (!this.d) { const hh = this.hit(p); const cur = ['nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize', 'move'][hh]; SD.setCursor && SD.setCursor(cur || 'crosshair'); return; }
+      if (this.d.mode === 'edit') {
+        const d = this.d, dx = p[0] - d.a[0], dy = p[1] - d.a[1]; if (!d.moved && Math.hypot(dx, dy) < px(2)) return; d.moved = true;
+        const b = d.b0.slice(), h = d.h;
+        if (h === 8) { b[0] += dx; b[2] += dx; b[1] += dy; b[3] += dy; }
+        else { if ([0, 6, 7].includes(h)) b[0] += dx; if ([2, 3, 4].includes(h)) b[2] += dx; if ([0, 1, 2].includes(h)) b[1] += dy; if ([4, 5, 6].includes(h)) b[3] += dy; }
+        this.box = [Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3])]; SD.setTmp([], this.ov()); return;
+      }
       if (!this.d.moved) { if (Math.hypot(p[0] - this.d.a[0], p[1] - this.d.a[1]) < px(4)) return; this.d.moved = true; this.d.keep = null; }
       this.box = [Math.min(this.d.a[0], p[0]), Math.min(this.d.a[1], p[1]), Math.max(this.d.a[0], p[0]), Math.max(this.d.a[1], p[1])]; SD.setTmp([], this.ov());
     },
     up() {
       const d = this.d; this.d = null; if (!d) return;
+      if (d.mode === 'edit') { if (this.box && (this.box[2] - this.box[0] < px(5) || this.box[3] - this.box[1] < px(5))) this.box = d.b0; SD.setTmp([], this.ov()); SD.emit('propchange'); return; }
       if (!d.moved) { this.box = d.keep; SD.setTmp([], this.ov()); SD.emit('propchange'); return; }   // einfacher Klick: bestehenden Bereich behalten (für Doppelklick)
       if (this.box && (this.box[2] - this.box[0] < px(5) || this.box[3] - this.box[1] < px(5))) this.box = null; SD.setTmp([], this.ov()); SD.emit('propchange');
     },
     ov() {
       if (!this.box) return '';
-      const a = R.m2s(this.box[0], this.box[1]), b = R.m2s(this.box[2], this.box[3]), [W, H] = R.size();
-      return `<path fill-rule="evenodd" d="M0 0H${W}V${H}H0Z M${a[0]} ${a[1]}H${b[0]}V${b[1]}H${a[0]}Z" fill="rgba(0,0,0,.28)"/><rect x="${a[0]}" y="${a[1]}" width="${b[0] - a[0]}" height="${b[1] - a[1]}" fill="none" stroke="#fff" stroke-dasharray="4 3"/><rect x="${a[0]}" y="${a[1]}" width="${b[0] - a[0]}" height="${b[1] - a[1]}" fill="none" stroke="#000" stroke-dasharray="4 3" stroke-dashoffset="3.5"/>`;
+      const a = R.m2s(this.box[0], this.box[1]), b = R.m2s(this.box[2], this.box[3]), [W, H] = R.size(), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      const hs = [[a[0], a[1]], [mx, a[1]], [b[0], a[1]], [b[0], my], [b[0], b[1]], [mx, b[1]], [a[0], b[1]], [a[0], my]].map(q => `<rect x="${q[0] - 4}" y="${q[1] - 4}" width="8" height="8" fill="#000" stroke="#fff"/>`).join('');
+      return `<path fill-rule="evenodd" d="M0 0H${W}V${H}H0Z M${a[0]} ${a[1]}H${b[0]}V${b[1]}H${a[0]}Z" fill="rgba(0,0,0,.28)"/><rect x="${a[0]}" y="${a[1]}" width="${b[0] - a[0]}" height="${b[1] - a[1]}" fill="none" stroke="#fff" stroke-dasharray="4 3"/><rect x="${a[0]}" y="${a[1]}" width="${b[0] - a[0]}" height="${b[1] - a[1]}" fill="none" stroke="#000" stroke-dasharray="4 3" stroke-dashoffset="3.5"/>` + hs;
     },
     async apply() {
       if (!this.box) return; const box = this.box, page = SD.page(); this.box = null;
