@@ -690,19 +690,59 @@
       else SD.refresh();
     }
   };
+  /* ---------- Pipette: Farbe aus Objekten UND aus Bildpunkten von Bitmaps, mit Live-Anzeige (RGB, Hex, CMYK) ---------- */
+  const pix = {};   // asset-id -> { w, h, ctx } | 'laden'
+  function pixOf(id, doc) {
+    const c = pix[id]; if (c && c !== 'laden') return c; if (c === 'laden') return null;
+    const src = doc.assets[id]; if (!src) return null; pix[id] = 'laden';
+    const im = new Image(); im.onload = () => { try { const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0); pix[id] = { w: cv.width, h: cv.height, ctx: cx }; } catch (e) { pix[id] = { w: 0, h: 0, ctx: null }; } if (T.pipette.last) T.pipette.move(T.pipette.last.e, T.pipette.last.p); };
+    im.onerror = () => { pix[id] = { w: 0, h: 0, ctx: null }; }; im.src = src; return null;
+  }
+  function inside(o, p) { const l = M.toLocal(o, p[0], p[1]); return l[0] >= 0 && l[1] >= 0 && l[0] <= o.w && l[1] <= o.h ? l : null; }
+  function sampleAt(e, p) {
+    const id = SD.hitTop(e), pg = SD.page(), doc = SD.doc();
+    if (!id) return { col: U.WHITE, src: 'Seite' };
+    const f = M.findObj(pg, id); let o = f && f.o; if (!o) return null;
+    const find = (g) => { for (let i = g.children.length - 1; i >= 0; i--) { const c = g.children[i]; if (c.type === 'group') { const r = find(c); if (r) return r; } else if (inside(c, p)) return c; } return null; };
+    if (o.type === 'group') o = find(o) || o.children[0];
+    if (o.type === 'image') {
+      const l = inside(o, p); if (!l) return null; const px = pixOf(o.asset, doc); if (!px) return { wait: true };
+      if (!px.ctx) return null;
+      const x = Math.min(px.w - 1, Math.max(0, Math.floor(l[0] / o.w * px.w))), y = Math.min(px.h - 1, Math.max(0, Math.floor(l[1] / o.h * px.h)));
+      const d = px.ctx.getImageData(x, y, 1, 1).data; if (d[3] < 8) return { col: U.WHITE, src: 'Bild (transparent)' };
+      return { col: U.rgb(d[0], d[1], d[2]), src: 'Bildpunkt' };
+    }
+    const col = o.fill && o.fill.col ? o.fill.col : null;
+    return col ? { col: U.clone(col), src: 'Füllung' } : { col: null };
+  }
+  let tip = null;
+  function showTip(e, r) {
+    if (!r || r.wait || !r.col) { hideTip(); return; }
+    if (!tip) { tip = document.createElement('div'); tip.style.cssText = 'position:fixed;z-index:99998;pointer-events:none;background:#fff;color:#111;border:1px solid #9aa;box-shadow:0 2px 8px rgba(0,0,0,.3);padding:6px 8px;font:12px/1.35 sans-serif;display:flex;gap:8px;align-items:flex-start;border-radius:2px'; document.body.append(tip); }
+    const rgb = U.toRgb(r.col).map(Math.round), cm = r.col.m === 'cmyk' ? r.col.v : U.rgbToCmyk(...rgb), hex = U.hex(U.rgb(...rgb)).toUpperCase();
+    tip.innerHTML = `<div style="width:34px;height:34px;border:1px solid #1e4f8a;background:rgb(${rgb.join(',')})"></div><div><div>R: ${rgb[0]}&nbsp; G: ${rgb[1]}&nbsp; B: ${rgb[2]}</div><div style="font-weight:600">${hex}</div><div>C ${cm[0]}&nbsp; M ${cm[1]}&nbsp; Y ${cm[2]}&nbsp; K ${cm[3]}</div></div>`;
+    const x = e.clientX + 20, y = e.clientY + 22; tip.style.left = Math.min(x, innerWidth - 200) + 'px'; tip.style.top = Math.min(y, innerHeight - 80) + 'px'; tip.style.display = 'flex';
+  }
+  function hideTip() { if (tip) tip.style.display = 'none'; }
+  const asDocMode = col => { const dm = SD.doc().colorMode === 'RGB' ? 'rgb' : 'cmyk'; return col && col.m !== dm ? U.toMode(col, dm) : col; };
+
   T.pipette = {
-    cursor: 'crosshair', picked: null,
+    cursor: 'crosshair', picked: null, last: null,
+    move(e, p) {
+      this.last = { e, p };
+      if (e.target && e.target.closest && !e.target.closest('#svg')) { hideTip(); return; }
+      showTip(e, sampleAt(e, p));
+    },
     down(e, p) {
-      const id = SD.hitTop(e), pg = SD.page();
+      const pg = SD.page();
       if (!this.picked) {
-        let col = null, stroke = null, o = null;
-        if (id) { const f = M.findObj(pg, id); o = f && f.o; }
-        if (o && o.type === 'group') o = o.children[0];
-        if (o) { col = o.fill && o.fill.col ? o.fill.col : (o.fill ? null : null); stroke = o.stroke && o.stroke.col; if (e.shiftKey) col = stroke; }
-        if (!o) col = U.WHITE;
-        if (col) { this.picked = col; S.fillCol = col; SD.emit('propchange'); SD.toast('Farbe aufgenommen: ' + U.colLabel(col) + ' – jetzt auf ein Objekt klicken (Umschalt: Umriss)'); SD.setCursor('copy'); }
+        const r = sampleAt(e, p), id = SD.hitTop(e); let col = r && r.col, stroke = null;
+        if (r && r.src === 'Füllung' && e.shiftKey) { const f = M.findObj(pg, id); let o = f && f.o; if (o && o.type === 'group') o = o.children[0]; stroke = o && o.stroke && o.stroke.col; col = stroke; }
+        if (col) { col = asDocMode(col); this.picked = col; S.fillCol = col; SD.emit('propchange'); SD.toast('Farbe aufgenommen: ' + U.colLabel(col) + ' – jetzt auf ein Objekt klicken (Umschalt: Umriss)'); SD.setCursor('copy'); }
+        else if (r && r.wait) SD.toast('Bild wird geladen – gleich nochmal klicken.');
         else SD.toast('Dieses Objekt hat keine Farbe.');
       } else {
+        const id = SD.hitTop(e);
         if (id) {
           SD.setSel([id], true);
           if (e.shiftKey) SD.setStrokeColor(this.picked); else SD.setFillColor(this.picked);
@@ -710,6 +750,6 @@
       }
     },
     key(e) { if (e.key === 'Escape' && this.picked) { this.picked = null; SD.setCursor('crosshair'); return true; } return false; },
-    stop() { this.picked = null; }
+    stop() { this.picked = null; this.last = null; hideTip(); }
   };
 })(window.SD);
