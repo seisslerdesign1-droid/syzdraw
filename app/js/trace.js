@@ -195,7 +195,7 @@
     for (let i = 0; i < nV; i++) { const a = V[i], b = V[(i + 1) % nV], d = len(sub(b, a)), st = Math.max(1, Math.round(d)), dir = mul(sub(b, a), 1 / (d || 1)); for (let k = 0; k < st; k++) D.push([a[0] + dir[0] * k, a[1] + dir[1] * k]); }
     const N = D.length; if (N < 4) return null;
     // glatte Version gegen Treppeneffekt
-    let S = D; for (let it = 0; it < 2; it++) { const T = new Array(N), w = 2; for (let i = 0; i < N; i++) { let x = 0, y = 0; for (let k = -w; k <= w; k++) { const p = S[(i + k + N * 4) % N]; x += p[0]; y += p[1]; } T[i] = [x / (2 * w + 1), y / (2 * w + 1)]; } S = T; }
+    let S = D; const sw = Math.max(2, Math.round(o.longLen * 0.6)); for (let it = 0; it < 3; it++) { const T = new Array(N), w = sw; for (let i = 0; i < N; i++) { let x = 0, y = 0; for (let k = -w; k <= w; k++) { const p = S[(i + k + N * 4) % N]; x += p[0]; y += p[1]; } T[i] = [x / (2 * w + 1), y / (2 * w + 1)]; } S = T; }
     // Polygon per Douglas-Peucker auf den Rohpunkten (geschlossen: zwei Hälften)
     let far = 0, fd = -1; for (let i = 1; i < N; i++) { const d = (D[i][0] - D[0][0]) ** 2 + (D[i][1] - D[0][1]) ** 2; if (d > fd) { fd = d; far = i; } }
     const h1 = D.slice(0, far + 1), h2 = D.slice(far).concat([D[0]]);
@@ -308,7 +308,7 @@
     const order = []; for (let k = 0; k < nP; k++) if (area[k] > 0) order.push(k);
     order.sort((a, b) => area[b] - area[a]);
     const rank = new Int16Array(256).fill(-1); order.forEach((k, i) => { rank[k] = i; });
-    const sm = opts.smooth == null ? 4 : opts.smooth, params = { dbg: opts.dbg, longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: (1.0 + sm * 0.2) * Math.max(1, Math.max(W, H) / 700), err: ((0.8 + sm * 0.1) * Math.max(1, Math.max(W, H) / 700)) ** 2 };
+    const sm = opts.smooth == null ? 4 : opts.smooth, params = { dbg: opts.dbg, longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: (1.0 + sm * 0.2) * Math.max(1, Math.max(W, H) / 700), err: ((1.1 + sm * 0.12) * Math.max(1, Math.max(W, H) / 700)) ** 2 };
     const layers = [], mask = new Uint8Array(N);
     order.forEach((lab, ri) => {
       if (opts.dropBg && ri === 0 && order.length > 1) return;
