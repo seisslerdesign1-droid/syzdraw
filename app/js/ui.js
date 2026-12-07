@@ -275,12 +275,18 @@
         if (match) { list[i] = c.m === 'rgb' ? U.toMode(U.cmyk(...pure), 'rgb') : U.cmyk(...pure); ch = true; }
       }));
     });
+    Object.keys(S.palEdit).forEach(k => {      // Tiefschwarz in gespeicherte Paletten einfügen
+      const list = S.palEdit[k]; if (!Array.isArray(list)) return;
+      const rich = k.endsWith('/rgb') ? U.toMode(U.cmyk(95, 95, 45, 95), 'rgb') : U.cmyk(95, 95, 45, 95);
+      if (!list.some(c => c && c.m === rich.m && c.v.every((x, j) => Math.abs(x - rich.v[j]) < 1.5))) { list.unshift(rich); ch = true; }
+    });
     if (ch) try { localStorage.setItem('sd.palEdit', JSON.stringify(S.palEdit)); } catch (e) { }
   })();
   function paletteColors() {
     const arr = [], m = S.palMode;
     if (S.palEdit[S.palSet + '/' + m]) return U.clone(S.palEdit[S.palSet + '/' + m]);
     const mk = rgb => m === 'rgb' ? U.rgb(...rgb) : U.cmyk(...U.rgbToCmyk(...rgb));
+    arr.push(m === 'rgb' ? U.toMode(U.cmyk(95, 95, 45, 95), 'rgb') : U.cmyk(95, 95, 45, 95));   // Tiefschwarz ganz oben
     for (let k = 100; k >= 0; k -= (S.palSet === 'grau' ? 4 : 10)) arr.push(U.cmyk(0, 0, 0, k));
     const PURE = { 'FFE600': [0, 0, 100, 0], '00AEEF': [100, 0, 0, 0], 'E6007E': [0, 100, 0, 0] };   // reines Y, C, M
     PSETS[S.palSet][1].forEach(c => arr.push(PURE[c] ? (m === 'rgb' ? U.toMode(U.cmyk(...PURE[c]), 'rgb') : U.cmyk(...PURE[c])) : mk(hx(c))));
