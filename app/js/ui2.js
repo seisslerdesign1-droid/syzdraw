@@ -41,6 +41,7 @@
   /* ---------- Hilfsfunktionen Eigenschaftsleiste ---------- */
   let updaters = [], lastSig = '';
   const parse = s => parseFloat(String(s).replace(',', '.').replace(/[^\d.\-+eE]/g, ''));
+  const STROKE_PRE = [['Keine', 0], ['Haarlinie', 0.076], ['0.1 mm', 0.1], ['0.2 mm', 0.2], ['0.25 mm', 0.25], ['0.5 mm', 0.5], ['0.75 mm', 0.75], ['1.0 mm', 1], ['1.5 mm', 1.5], ['2.0 mm', 2], ['2.5 mm', 2.5], ['3.0 mm', 3], ['4.0 mm', 4], ['5.0 mm', 5], ['10.0 mm', 10]];
   function num(label, get, set, opt) {
     opt = opt || {};
     const inp = h('input', { type: 'text', class: 'num', title: label, style: opt.w ? `width:${opt.w}px` : '' });
@@ -68,7 +69,26 @@
       const u0 = upd; const upd2 = () => { u0(); if (document.activeElement !== slide) { const v = get(); if (!isNaN(v)) slide.value = v; } };
       updaters[updaters.length - 1] = upd2; upd2();
     }
-    return h('span', { class: 'pf' }, opt.label ? h('span', { class: 'pl' }, opt.label) : null, h('span', { class: 'spin' }, inp, h('span', { class: 'arrs' }, arrow(1, '▲'), arrow(-1, '▼'))), opt.unit ? h('span', { class: 'pu' }, opt.unit) : null, slide);
+    let pre = null;
+    if (opt.presets) {      // Vorauswahl-Liste (wie CorelDRAW-Liniendicke)
+      pre = h('button', { class: 'arr', type: 'button', tabindex: -1, title: 'Vorauswahl', style: 'width:16px;margin-left:2px;border:1px solid var(--bd,#aaa);background:#fff;cursor:pointer;font-size:9px' }, '▾');
+      pre.addEventListener('pointerdown', e => {
+        e.preventDefault(); e.stopPropagation();
+        const old = document.getElementById('sd-preset-pop'); if (old) { old.remove(); return; }
+        const r = inp.getBoundingClientRect(), cur = parse(inp.value);
+        const pop = h('div', { id: 'sd-preset-pop', style: `position:fixed;left:${r.left}px;top:${r.bottom + 1}px;min-width:${Math.max(110, r.width + 24)}px;max-height:${Math.max(120, innerHeight - r.bottom - 12)}px;overflow:auto;background:#fff;color:#111;border:1px solid #1e6fd6;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:99999;font:13px sans-serif` });
+        const close = () => { pop.remove(); window.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', esc, true); };
+        const away = ev => { if (!pop.contains(ev.target)) close(); }, esc = ev => { if (ev.key === 'Escape') close(); };
+        opt.presets.forEach(([lab, mm]) => {
+          const it = h('div', { style: 'padding:3px 10px;cursor:pointer;white-space:nowrap' }, lab);
+          it.addEventListener('pointerenter', () => { it.style.background = '#1e6fd6'; it.style.color = '#fff'; }); it.addEventListener('pointerleave', () => { it.style.background = ''; it.style.color = ''; });
+          it.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); close(); set(R.toU(mm)); upd(); });
+          pop.append(it);
+        });
+        document.body.append(pop); window.addEventListener('pointerdown', away, true); window.addEventListener('keydown', esc, true);
+      });
+    }
+    return h('span', { class: 'pf' }, opt.label ? h('span', { class: 'pl' }, opt.label) : null, h('span', { class: 'spin' }, inp, h('span', { class: 'arrs' }, arrow(1, '▲'), arrow(-1, '▼'))), pre, opt.unit ? h('span', { class: 'pu' }, opt.unit) : null, slide);
   }
   function sel(label, options, get, set, opt) {
     opt = opt || {};
@@ -185,7 +205,7 @@
   function addStroke(add, sels) {
     const o = sels[0], u = R.UNITS[R.unit()].l;
     add(sep(), h('span', { class: 'plab' }, 'Kontur:'), colorBtn('Konturfarbe', () => (sels[0] ? (sels[0].stroke && sels[0].stroke.col) : S.opts.defaultStroke.col), c => { if (sels.length) SD.setStrokeColor(c); else S.opts.defaultStroke.col = c; }, true),
-      num('Konturstärke', () => R.toU(sels[0] ? (sels[0].stroke ? sels[0].stroke.w : 0) : S.opts.defaultStroke.w), v => { const w = Math.max(0, R.fromU(v)); if (sels.length) SD.setStyle(x => { strokeOf(x).w = w; if (w > 0 && !x.stroke.col) x.stroke.col = U.clone(U.BLACK); }, 'Konturstärke'); else S.opts.defaultStroke.w = w; }, { unit: u, w: 54, d: 3 }),
+      num('Konturstärke', () => R.toU(sels[0] ? (sels[0].stroke ? sels[0].stroke.w : 0) : S.opts.defaultStroke.w), v => { const w = Math.max(0, R.fromU(v)); if (sels.length) SD.setStyle(x => { strokeOf(x).w = w; if (w > 0 && !x.stroke.col) x.stroke.col = U.clone(U.BLACK); }, 'Konturstärke'); else S.opts.defaultStroke.w = w; }, { unit: u, w: 54, d: 3, presets: STROKE_PRE }),
       sel('Linienstil', [['solid', '────'], ['dash', '─ ─ ─'], ['dot', '· · · ·'], ['dashdot', '─ · ─']], () => (sels[0] && sels[0].stroke ? sels[0].stroke.dash : 'solid') || 'solid', v => { if (sels.length) SD.setStyle(x => { strokeOf(x).dash = v; }, 'Linienstil'); else S.opts.defaultStroke.dash = v; }, { w: 70 }));
   }
 
