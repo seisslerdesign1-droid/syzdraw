@@ -104,7 +104,7 @@
           (o.mode === 'paragraph' && ctx && ctx.frames ? `<rect width="${U.f(o.w)}" height="${U.f(o.h)}" fill="none" stroke="#7aa7ff" stroke-width="0.2" stroke-dasharray="1 1"/>` : '');
       }
       case 'image': {
-        const src = ctx.doc.assets[o.asset] || '';
+        const src = ctx.hit ? R.imgSrc(ctx.doc.assets[o.asset] || '') : (ctx.doc.assets[o.asset] || '');
         return `<image href="${src}" width="${U.f(o.w)}" height="${U.f(o.h)}" preserveAspectRatio="none"/>`;
       }
       case 'table': {
@@ -277,6 +277,17 @@
   R.evtPt = e => { const r = svg.getBoundingClientRect(); return R.s2m(e.clientX - r.left, e.clientY - r.top); };
   R.evtScr = e => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 
+  /* Auf dem Bildschirm: Bilder als kurze Blob-Adressen statt riesiger Data-URLs (sonst wird bei jedem Neuzeichnen Megabyte-Text verarbeitet) */
+  const blobCache = new Map();
+  R.imgSrc = function (src) {
+    if (!src || src.slice(0, 5) !== 'data:') return src;
+    let u = blobCache.get(src); if (u) return u;
+    try {
+      const i = src.indexOf(','), mime = src.slice(5, src.indexOf(';')), bin = atob(src.slice(i + 1)), a = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k);
+      u = URL.createObjectURL(new Blob([a], { type: mime || 'image/png' })); blobCache.set(src, u); return u;
+    } catch (e) { return src; }
+  };
   R.render = function (opts) {
     const D = SD.cur(); if (!D) return;
     const doc = D.doc, page = doc.pages[doc.cur], v = D.view;
@@ -286,8 +297,8 @@
     pr.setAttribute('width', page.w); pr.setAttribute('height', page.h); pr.setAttribute('fill', page.bg ? U.css(page.bg) : '#fff'); pr.setAttribute('stroke', '#c9ccd2'); pr.setAttribute('stroke-width', 1 / v.z);
     const tmp = SD.tempObjs ? SD.tempObjs() : null;
     const m = R.pageMarkup(doc, page, { hit: true, z: v.z, temp: tmp, frames: true });
-    defsEl.innerHTML = m.defs;
-    gContent.innerHTML = m.body;
+    if (m.defs !== R._lastDefs) { defsEl.innerHTML = m.defs; R._lastDefs = m.defs; }
+    if (m.body !== R._lastBody) { gContent.innerHTML = m.body; R._lastBody = m.body; }   /* unverändert = kein DOM-Neuaufbau (Auswahl, Verschieben der Ansicht) */
     R.renderGrid(D, page);
     if (R.renderGuides) R.renderGuides(D, page);
     svg.setAttribute('class', 'vm-' + (SD.S.viewMode || 'enhanced'));

@@ -7,7 +7,12 @@
   let ovx = '';                     // zusätzliches Overlay-Markup
   SD.tempObjs = () => tmp;
   SD.overlayExtra = () => ovx + (SD.snapMark ? snapOv() : '') + (SD.nodeOverlay ? SD.nodeOverlay() : '') + (SD.rdOverlay ? SD.rdOverlay() : '');
-  SD.setTmp = (list, ov) => { tmp = list || []; ovx = ov || ''; SD.refresh(); };
+  SD.setTmp = (list, ov) => {
+    const noObjs = !tmp.length && !(list && list.length);
+    tmp = list || []; ovx = ov || '';
+    if (noObjs) { R.renderOverlay(); return; }   /* nur Hilfsgrafik (z. B. Auswahlrahmen): Inhalt nicht neu aufbauen */
+    SD.refresh();
+  };
   function snapOv() {
     const m = SD.snapMark, D = SD.cur(), page = SD.page(); let s = '';
     const [W, H] = R.size();
