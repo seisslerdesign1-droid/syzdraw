@@ -28,6 +28,7 @@
         const s = sum[bi]; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3]++;
       }
       pal = pal.map((c, k) => sum[k][3] ? [sum[k][0] / sum[k][3], sum[k][1] / sum[k][3], sum[k][2] / sum[k][3]] : c);
+      kmeans.cnt = sum.map(q => q[3]);
     }
     return pal;
   }
@@ -249,7 +250,20 @@
       const stepS = Math.max(1, Math.floor(N / 30000)), S = [];
       for (let i = 0; i < N; i += stepS) if (px[i * 4 + 3] >= 128) S.push([px[i * 4], px[i * 4 + 1], px[i * 4 + 2]]);
       if (!S.length) return { layers: [], W, H };
-      pal = kmeans(S, medianCut(S, Math.max(2, opts.colors | 0)), 4);
+      pal = kmeans(S, medianCut(S, opts.auto ? 16 : Math.max(2, opts.colors | 0)), 4);
+      if (opts.auto) {                                   // ähnliche Farben und winzige Anteile zusammenfassen
+        let cnt = kmeans.cnt.slice(), tot = cnt.reduce((a, b) => a + b, 0);
+        const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        for (;;) {
+          let bi = -1, bj = -1, bd = 1e9;
+          for (let i = 0; i < pal.length; i++) for (let j = i + 1; j < pal.length; j++) { const d = dist(pal[i], pal[j]) * (1 + 6 * Math.min(1, Math.min(cnt[i], cnt[j]) / (tot * 0.02)) * 0 ); if (d < bd) { bd = d; bi = i; bj = j; } }
+          const small = cnt.findIndex(c => c < tot * 0.004);
+          if (pal.length > 2 && small >= 0) { let nj = -1, nd = 1e9; for (let j = 0; j < pal.length; j++) if (j !== small) { const d = dist(pal[small], pal[j]); if (d < nd) { nd = d; nj = j; } } bi = small; bj = nj; }
+          else if (!(bd < (opts.autoThr || 52) && pal.length > 2)) break;
+          const w1 = cnt[bi], w2 = cnt[bj], w = (w1 + w2) || 1;
+          pal[bj] = pal[bj].map((v, c) => (v * w2 + pal[bi][c] * w1) / w); cnt[bj] = w1 + w2; pal.splice(bi, 1); cnt.splice(bi, 1);
+        }
+      }
     }
     const nP = pal.length, LUT = new Uint8Array(1 << 18).fill(254), L = new Uint8Array(N);
     for (let i = 0; i < N; i++) {
@@ -263,7 +277,7 @@
       const cntA = new Float64Array(256); let opq = 0; for (let i = 0; i < N; i++) if (L[i] !== 255) { cntA[L[i]]++; opq++; }
       const edgeA = new Float64Array(256);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = L[i]; if (l === 255) continue; if ((x > 0 && L[i - 1] !== l) || (x < W - 1 && L[i + 1] !== l) || (y > 0 && L[i - W] !== l) || (y < H - 1 && L[i + W] !== l)) edgeA[l]++; }
-      const keep = []; for (let k = 0; k < nP; k++) if (cntA[k] >= opq * 0.005 && !(cntA[k] < opq * 0.04 && edgeA[k] > cntA[k] * 0.8)) keep.push(k);
+      const keep = []; for (let k = 0; k < nP; k++) if (cntA[k] >= opq * 0.005 && !(cntA[k] < opq * 0.06 && edgeA[k] > cntA[k] * (opts.auto ? 0.55 : 0.8))) keep.push(k);
       if (keep.length >= 2 && keep.length < nP) {
         const map = new Uint8Array(256); for (let k = 0; k < nP; k++) { let bi = k, bd = 1e18; if (keep.includes(k)) { map[k] = k; continue; } for (const q of keep) { const d = (pal[k][0] - pal[q][0]) ** 2 * 2 + (pal[k][1] - pal[q][1]) ** 2 * 4 + (pal[k][2] - pal[q][2]) ** 2 * 3; if (d < bd) { bd = d; bi = q; } } map[k] = bi; }
         for (let i = 0; i < N; i++) if (L[i] !== 255) L[i] = map[L[i]];
@@ -274,7 +288,7 @@
     const order = []; for (let k = 0; k < nP; k++) if (area[k] > 0) order.push(k);
     order.sort((a, b) => area[b] - area[a]);
     const rank = new Int16Array(256).fill(-1); order.forEach((k, i) => { rank[k] = i; });
-    const sm = opts.smooth == null ? 4 : opts.smooth, params = { longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: 0.75 + sm * 0.1, err: 1 + sm * 0.5 };
+    const sm = opts.smooth == null ? 4 : opts.smooth, params = { longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: (1.0 + sm * 0.2) * Math.max(1, Math.max(W, H) / 700), err: (1 + sm * 0.5) * Math.max(1, Math.max(W, H) / 700) };
     const layers = [], mask = new Uint8Array(N);
     order.forEach((lab, ri) => {
       if (opts.dropBg && ri === 0 && order.length > 1) return;
@@ -313,11 +327,11 @@
     const o = SD.selObjs().find(x => x.type === 'image'); if (!o) { SD.toast('Bitte zuerst ein Bitmap auswählen.'); return; }
     const url = SD.doc().assets[o.asset], im = await loadImg(url); if (!im) { SD.toast('Bild konnte nicht gelesen werden.'); return; }
     const mode = h('select', {}, [['color', 'Farbe'], ['gray', 'Graustufen'], ['bw', 'Schwarzweiß']].map(a => h('option', { value: a[0] }, a[1])));
-    const colors = h('input', { type: 'range', min: 2, max: 48, value: 12 }), colV = h('span', { class: 'pu' }, '12');
+    const colors = h('input', { type: 'range', min: 2, max: 48, value: 12, disabled: true }), colV = h('span', { class: 'pu' }, '12'), auto = h('input', { type: 'checkbox', checked: true });
     const detail = h('select', {}, [['600', 'Niedrig'], ['1000', 'Mittel'], ['1600', 'Hoch']].map(a => h('option', { value: a[0], selected: a[0] === '1000' }, a[1])));
     const speckle = h('input', { type: 'range', min: 0, max: 60, value: 8 }), spV = h('span', { class: 'pu' }, '8');
-    const smooth = h('input', { type: 'range', min: 0, max: 10, value: 4 }), smV = h('span', { class: 'pu' }, '4');
-    const corner = h('input', { type: 'range', min: 20, max: 180, value: 70 }), coV = h('span', { class: 'pu' }, '70°');
+    const smooth = h('input', { type: 'range', min: 0, max: 10, value: 6 }), smV = h('span', { class: 'pu' }, '6');
+    const corner = h('input', { type: 'range', min: 20, max: 180, value: 100 }), coV = h('span', { class: 'pu' }, '100°');
     const blur = h('input', { type: 'range', min: 0, max: 3, value: 1 }), blV = h('span', { class: 'pu' }, '1');
     const dropBg = h('input', { type: 'checkbox' }), overlap = h('input', { type: 'checkbox', checked: true }), del = h('input', { type: 'checkbox', checked: true });
     const info = h('div', { class: 'pu', style: 'margin-top:6px;min-height:18px' }, '');
@@ -326,7 +340,7 @@
     const sl = (el, v) => h('span', { style: 'display:flex;align-items:center;gap:8px;flex:1' }, el, v);
     const bindV = (el, v, fmt) => el.addEventListener('input', () => { v.textContent = fmt ? fmt(el.value) : el.value; sched(); });
     let timer = null, prevData = null, prevKey = '';
-    const options = () => ({ mode: mode.value, colors: +colors.value, speckle: +speckle.value, smooth: +smooth.value, corner: +corner.value, blur: +blur.value, dropBg: dropBg.checked, overlap: overlap.checked });
+    const options = () => ({ mode: mode.value, auto: auto.checked && mode.value === 'color', colors: +colors.value, speckle: +speckle.value, smooth: +smooth.value, corner: +corner.value, blur: +blur.value, dropBg: dropBg.checked, overlap: overlap.checked });
     const sched = () => { clearTimeout(timer); info.textContent = 'Berechne …'; timer = setTimeout(run, 180); };
     function run() {
       const k = 520; if (!prevData) prevData = getPx(im, k);
@@ -334,14 +348,15 @@
       const t0 = performance.now(), r = Tr.process(prevData.px, prevData.W, prevData.H, op);
       res.innerHTML = Tr.toSvg(r); info.textContent = `Vorschau: ${r.layers.length} Farbflächen, ${Tr.countNodes(r)} Knoten (${Math.round(performance.now() - t0)} ms)`;
     }
-    mode.addEventListener('change', () => { if (mode.value === 'bw') { colors.disabled = true; } else colors.disabled = false; sched(); });
+    const upC = () => { colors.disabled = mode.value === 'bw' || auto.checked; sched(); };
+    mode.addEventListener('change', upC); auto.addEventListener('change', upC);
     bindV(colors, colV); bindV(speckle, spV); bindV(smooth, smV); bindV(corner, coV, v => v + '°'); bindV(blur, blV);
     [dropBg, overlap].forEach(e => e.addEventListener('change', sched));
     detail.addEventListener('change', sched);
     const body = h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
       h('div', { style: 'display:flex;gap:10px' }, h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Original'), orig), h('div', { style: 'flex:1' }, h('div', { class: 'pu' }, 'Vektor-Ergebnis (Vorschau)'), res)),
       info,
-      SD.row('Modus', mode), SD.row('Farben', sl(colors, colV)), SD.row('Genauigkeit', detail), SD.row('Weichzeichnen', sl(blur, blV)),
+      SD.row('Modus', mode), SD.row('Farben automatisch erkennen', auto), SD.row('Farben', sl(colors, colV)), SD.row('Genauigkeit', detail), SD.row('Weichzeichnen', sl(blur, blV)),
       SD.row('Flecken entfernen', sl(speckle, spV)), SD.row('Glättung', sl(smooth, smV)), SD.row('Ecken ab', sl(corner, coV)),
       SD.row('Hintergrund weglassen', dropBg), SD.row('Flächen überlappen (keine Lücken)', overlap), SD.row('Originalbild löschen', del));
     const dlg = SD.dialog({
