@@ -78,7 +78,7 @@
 
   /* ---------- Schatten: Versatz oder von einer Kante weg ---------- */
   function edgeAt(o, p) {
-    const b = M.aabb(o), r = px(9);
+    const b = R.inkAabb(o), r = px(9);
     if (p[0] < b[0] - r || p[0] > b[2] + r || p[1] < b[1] - r || p[1] > b[3] + r) return null;
     const d = { l: Math.abs(p[0] - b[0]), r: Math.abs(p[0] - b[2]), t: Math.abs(p[1] - b[1]), b: Math.abs(p[1] - b[3]) };
     const k = Object.keys(d).sort((x, y) => d[x] - d[y])[0];
@@ -127,7 +127,7 @@
     if (t === 'trans') return ovFor('trans');
     if (t === 'shadow') {
       const o = selOne(); if (!o) return '';
-      const b = M.aabb(o), a = R.m2s(b[0], b[1]), c = R.m2s(b[2], b[3]);
+      const b = R.inkAabb(o), a = R.m2s(b[0], b[1]), c = R.m2s(b[2], b[3]);
       return `<rect x="${a[0]}" y="${a[1]}" width="${c[0] - a[0]}" height="${c[1] - a[1]}" fill="none" stroke="#2a6df0" stroke-dasharray="3 3"/>`;
     }
     return '';

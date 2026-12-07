@@ -49,6 +49,23 @@
     else o.h = Math.max(o.h, L.h);
   };
 
+  /* Enge Umrandung (Schriftzug statt Zeilenkasten) in Weltkoordinaten */
+  R.inkAabb = function (o) {
+    if (o.type !== 'text' || !o.text) return M.aabb(o);
+    if (!mctx) mctx = document.createElement('canvas').getContext('2d');
+    const L = R.textLayout(o); mctx.font = R.fontStr(o, 100);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const k = L.size / 100;
+    L.lines.forEach((ln, i) => {
+      if (!ln) return; const m = mctx.measureText(ln), w = m.width * k, base = i * L.lh + L.size * 0.82;
+      const sx = o.align === 'center' ? o.w / 2 - w / 2 : o.align === 'right' ? o.w - w : 0;
+      x0 = Math.min(x0, sx - m.actualBoundingBoxLeft * k); x1 = Math.max(x1, sx + m.actualBoundingBoxRight * k);
+      y0 = Math.min(y0, base - m.actualBoundingBoxAscent * k); y1 = Math.max(y1, base + m.actualBoundingBoxDescent * k);
+    });
+    if (x0 > x1) return M.aabb(o);
+    const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(p => M.toWorld(o, p[0], p[1]));
+    return [Math.min(...c.map(p => p[0])), Math.min(...c.map(p => p[1])), Math.max(...c.map(p => p[0])), Math.max(...c.map(p => p[1]))];
+  };
+
   /* ---------- Füllung / Kontur ---------- */
   function gradCoords(f) {
     const g = f.g;
@@ -239,7 +256,7 @@
       }
     }
     if (o.shadow && o.shadow.on !== false && o.shadow.edge && o.type !== 'dim') {
-      const sh = o.shadow, b = M.aabb(o), w = Math.max(b[2] - b[0], 0.01), hh = Math.max(b[3] - b[1], 0.01), vx = sh.vx || 0, vy = sh.vy || 0;
+      const sh = o.shadow, b = R.inkAabb(o), w = Math.max(b[2] - b[0], 0.01), hh = Math.max(b[3] - b[1], 0.01), vx = sh.vx || 0, vy = sh.vy || 0;
       let m;
       if (sh.edge === 'r') m = [-vx / w, -vy / w, 0, 1, b[2] * (1 + vx / w), vy * b[2] / w];
       else if (sh.edge === 'l') m = [vx / w, vy / w, 0, 1, b[0] - vx * b[0] / w, -vy * b[0] / w];
