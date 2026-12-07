@@ -2,7 +2,11 @@ const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
-if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox'); // nötig für AppImage auf manchen Systemen
+if (process.platform === 'linux') {
+  app.commandLine.appendSwitch('no-sandbox'); // nötig für AppImage auf manchen Systemen
+  app.disableHardwareAcceleration();          // verhindert den weißen Bildschirm bei Grafiktreibern/VMs, die GPU-Beschleunigung nicht vertragen
+  app.commandLine.appendSwitch('disable-gpu');
+}
 
 const EXT = /\.(sdr|cdr|svg|png|jpe?g|webp|gif|pdf|ai)$/i;
 let win = null, ready = false, forceClose = false;
@@ -40,6 +44,10 @@ else {
     win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
     win.webContents.on('will-navigate', e => e.preventDefault());
     fileArgs(process.argv).forEach(p => pending.push(p));
+    win.webContents.on('console-message', (e, level, msg, line, src) => { if (level >= 2) console.error('[Fehler]', msg, src + ':' + line); });
+    win.webContents.on('render-process-gone', (e, d) => console.error('[Renderer beendet]', d && d.reason));
+    win.webContents.on('did-fail-load', (e, code, desc) => { console.error('[Laden fehlgeschlagen]', code, desc); win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="font:16px sans-serif;padding:30px"><h2>SyzDraw konnte nicht geladen werden</h2><p>' + desc + ' (' + code + ')</p></body>')); });
+    win.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && (i.key === 'F12' || (i.control && i.shift && i.key.toLowerCase() === 'i'))) win.webContents.toggleDevTools(); }); // Fehlersuche: F12
     win.loadFile(path.join(__dirname, 'app', 'index.html'));
     win.on('close', e => { if (!forceClose && ready) { e.preventDefault(); win.webContents.send('request-close'); } }); // Ungespeichertes: Programm fragt selbst
     win.on('closed', () => { win = null; });
