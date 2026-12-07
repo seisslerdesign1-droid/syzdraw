@@ -262,8 +262,45 @@
       if (bad) return Q.map(p => ({ x: p[0], y: p[1] })); }
     return beziers.map((b, i) => { const p = beziers[(i - 1 + beziers.length) % beziers.length]; const nd = { x: b[0][0], y: b[0][1] }; if (b[1][0] !== b[0][0] || b[1][1] !== b[0][1]) nd.o = [b[1][0], b[1][1]]; if (p[2][0] !== b[0][0] || p[2][1] !== b[0][1]) nd.i = [p[2][0], p[2][1]]; return nd; });
   }
+  /* Einfacher, robuster Umriss für viele Farben: glätten, vereinfachen, mit Catmull-Rom-ähnlichen Kurven verbinden */
+  function loopToNodesSimple(V, o) {
+    const nV = V.length, D = [];
+    for (let i = 0; i < nV; i++) { const a = V[i], b = V[(i + 1) % nV], d = Math.hypot(b[0] - a[0], b[1] - a[1]), st = Math.max(1, Math.round(d)), dx = (b[0] - a[0]) / (d || 1), dy = (b[1] - a[1]) / (d || 1); for (let k = 0; k < st; k++) D.push([a[0] + dx * k, a[1] + dy * k]); }
+    const N = D.length; if (N < 6) return null;
+    let S = D; const w = Math.max(2, Math.min(N >> 3, o.sw || 3));
+    for (let it = 0; it < 2; it++) { const T = new Array(N); for (let i = 0; i < N; i++) { let x = 0, y = 0; for (let k = -w; k <= w; k++) { const p = S[(i + k + N * 4) % N]; x += p[0]; y += p[1]; } T[i] = [x / (2 * w + 1), y / (2 * w + 1)]; } S = T; }
+    let far = 0, fd = -1; for (let i = 1; i < N; i++) { const d = (S[i][0] - S[0][0]) ** 2 + (S[i][1] - S[0][1]) ** 2; if (d > fd) { fd = d; far = i; } }
+    const h1 = S.slice(0, far + 1), h2 = S.slice(far).concat([S[0]]);
+    const K = rdpIdx(h1, o.eps).concat(rdpIdx(h2, o.eps).slice(1, -1).map(i => i + far));
+    const m = K.length; if (m < 3) return null;
+    const P = K.map(i => S[i]), seg = P.map((p, j) => Math.hypot(P[(j + 1) % m][0] - p[0], P[(j + 1) % m][1] - p[1]));
+    const th = o.cornerDeg * Math.PI / 180 * 0.75, nodes = [];
+    for (let j = 0; j < m; j++) {
+      const p = P[j], a = P[(j - 1 + m) % m], b = P[(j + 1) % m], sa = seg[(j - 1 + m) % m], sb = seg[j], nd = { x: p[0], y: p[1] };
+      const ux = p[0] - a[0], uy = p[1] - a[1], vx = b[0] - p[0], vy = b[1] - p[1], lu = Math.hypot(ux, uy) || 1, lv = Math.hypot(vx, vy) || 1;
+      const turn = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (lu * lv))));
+      if (!(turn > th && sa >= 4 && sb >= 4)) {
+        let tx = b[0] - a[0], ty = b[1] - a[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+        nd.o = [p[0] + tx * sb / 3, p[1] + ty * sb / 3]; nd.i = [p[0] - tx * sa / 3, p[1] - ty * sa / 3];
+      }
+      nodes.push(nd);
+    }
+    return nodes;
+  }
   function loopArea(V) { let a = 0; for (let i = 0, n = V.length; i < n; i++) { const p = V[i], q = V[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
 
+  /* Kantenerhaltende Glättung (Bilateral): beruhigt Rauschen/JPEG-Artefakte in Verläufen, Kanten bleiben */
+  function bilateral(px, W, H, r, sc) {
+    const out = new Uint8ClampedArray(px.length), inv = 1 / (2 * sc * sc), wr = new Float32Array(3 * 255 * 255 / 255 * 0 + 1);
+    const R = new Float32Array(1024); for (let i = 0; i < 1024; i++) R[i] = Math.exp(-i * inv);   // i = Summe der quadrierten Abweichungen / 64
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, r0 = px[i], g0 = px[i + 1], b0 = px[i + 2];
+      let sr = 0, sg = 0, sb = 0, sw = 0;
+      for (let dy = -r; dy <= r; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -r; dx <= r; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; const j = (yy * W + xx) * 4, dr = px[j] - r0, dg = px[j + 1] - g0, db = px[j + 2] - b0, d = (dr * dr + dg * dg + db * db) >> 6; const w = d < 1024 ? R[d] : 0; if (w > 0) { sr += px[j] * w; sg += px[j + 1] * w; sb += px[j + 2] * w; sw += w; } } }
+      out[i] = sr / sw; out[i + 1] = sg / sw; out[i + 2] = sb / sw; out[i + 3] = px[i + 3];
+    }
+    return out;
+  }
   /* Mehrheitsfilter auf der Farbflächen-Karte: glättet das Rauschen an Verlaufsgrenzen (viele Farben) */
   function modeFilter(L, W, H, passes) {
     let A = L, B = new Uint8Array(L.length); const cnt = new Uint16Array(256), nb = new Uint8Array(9);
@@ -283,11 +320,12 @@
   }
   /* ---------- Hauptfunktion ---------- */
   /* rgba: Uint8ClampedArray, opts: {mode:'color'|'gray'|'bw', colors, speckle, smooth(0-10), corner(Grad), blur(0-3), dropBg, overlap} */
-  Tr.process = function (rgba, W, H, opts) {
+  function* procGen(rgba, W, H, opts) {
     const N = W * H, mode = opts.mode || 'color';
     let px = rgba;
     if (mode !== 'color') { px = new Uint8ClampedArray(rgba); for (let i = 0; i < N; i++) { const g = Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]); px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g; } }
     if (opts.blur > 0) px = blur3(px, W, H, opts.blur | 0);
+    if (mode === 'color' && (opts.pre != null ? opts.pre : (opts.colors | 0) > 40) && !opts.auto) { const rr = Math.max(2, Math.round(Math.max(W, H) / 600)); px = bilateral(bilateral(px, W, H, rr, 28 / 8), W, H, rr, 28 / 8); }
     let pal;
     if (mode === 'bw') { const th = otsu(px, N); pal = [[0, 0, 0], [255, 255, 255]]; px = px === rgba ? new Uint8ClampedArray(px) : px; for (let i = 0; i < N; i++) { const v = px[i * 4] <= th ? 0 : 255; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v; } }
     else {
@@ -334,17 +372,25 @@
     order.sort((a, b) => area[b] - area[a]);
     const rank = new Int16Array(256).fill(-1); order.forEach((k, i) => { rank[k] = i; });
     const sm = opts.smooth == null ? 4 : opts.smooth, hf = nP > 40 ? 1 + Math.min(0.7, (nP - 40) / 200) : 1, params = { dbg: opts.dbg, longLen: 0.012 * Math.max(W, H), cornerDeg: opts.corner == null ? 70 : opts.corner, rdpEps: (1.0 + sm * 0.2) * hf * Math.max(1, Math.max(W, H) / 700), err: ((0.4 * (1.1 + sm * 0.12)) * hf * Math.max(1, Math.max(W, H) / 700)) ** 2 };
+    const simple = opts.simple != null ? opts.simple : nP > 60;
     const layers = [], mask = new Uint8Array(N);
-    order.forEach((lab, ri) => {
-      if (opts.dropBg && ri === 0 && order.length > 1) return;
+    for (let ri = 0; ri < order.length; ri++) {
+      const lab = order[ri]; yield ri / order.length;
+      if (opts.dropBg && ri === 0 && order.length > 1) continue;
       const overlap = opts.overlap !== false;
       for (let i = 0; i < N; i++) { const l = L[i]; mask[i] = l !== 255 && (overlap ? rank[l] >= ri : l === lab) ? 1 : 0; }
       const loops = traceMask(mask, W, H), subs = [];
-      for (const V of loops) { if (Math.abs(loopArea(V)) < Math.max(2, (opts.speckle | 0) * 0.5)) continue; const nodes = loopToNodes(V, params); if (nodes && nodes.length > 1) subs.push(nodes); }
+      for (const V of loops) { if (Math.abs(loopArea(V)) < Math.max(2, (opts.speckle | 0) * 0.5)) continue; const nodes = simple ? loopToNodesSimple(V, { eps: 2.0 * (opts.epsMul || 1) * Math.max(1, Math.max(W, H) / 700), sw: Math.max(2, Math.round(Math.max(W, H) / 600)), cornerDeg: params.cornerDeg }) : loopToNodes(V, params); if (nodes && nodes.length > 1) subs.push(nodes); }
       if (subs.length) layers.push({ col: pal[lab].map(Math.round), subs });
-    });
+    }
     return { layers, W, H };
+  }
+  Tr.process = function (rgba, W, H, opts) { const g = procGen(rgba, W, H, opts); let r; do r = g.next(); while (!r.done); return r.value; };
+  /* Asynchron: gibt dem Browser zwischendurch Luft (kein Einfrieren) und meldet den Fortschritt */
+  Tr.processAsync = function (rgba, W, H, opts, onProg) {
+    return new Promise((res, rej) => { const g = procGen(rgba, W, H, opts); let t0 = performance.now(); const step = () => { try { for (;;) { const r = g.next(); if (r.done) { res(r.value); return; } if (performance.now() - t0 > 40) { if (onProg) onProg(r.value); t0 = performance.now(); setTimeout(step, 0); return; } } } catch (e) { rej(e); } }; setTimeout(step, 0); });
   };
+  Tr.speckleFor = d => Math.round(Math.pow(Math.max(0, 100 - d), 1.5) * 1.4);   // Mindestfläche (px² bei ca. 0,75 MP)
   Tr._trace = traceMask; Tr._ln = loopToNodes;
   Tr.countNodes = res => res.layers.reduce((a, l) => a + l.subs.reduce((b, s) => b + s.length, 0), 0);
   /* SVG-Vorschau */
@@ -390,7 +436,7 @@
     let timer = null, prevData = null;
     /* Reglerwerte (Corel-Skala 0–100) -> Parameter des Vektorisierers */
     const side = () => Math.round(500 + (+detail.value) * 13);
-    const options = () => ({ mode: mode.value, auto: false, colors: +colors.value, speckle: Math.round((100 - detail.value) * 0.4), smooth: Math.min(16, +smooth.value * 0.32), corner: +corner.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, overlap: overlap.checked });
+    const options = () => ({ mode: mode.value, auto: false, colors: +colors.value, speckle: Tr.speckleFor(+detail.value), smooth: Math.min(16, +smooth.value * 0.32), corner: +corner.value, blur: Math.round(+edge.value / 33), dropBg: dropBg.checked, overlap: overlap.checked });
     const sched = () => { clearTimeout(timer); info.textContent = 'Berechne …'; timer = setTimeout(run, 180); };
     function run() {
       const k = 520; if (!prevData) prevData = getPx(im, k);
@@ -413,11 +459,16 @@
     const dlg = SD.dialog({
       title: 'Bitmap vektorisieren', width: 760, body,
       buttons: [{ label: 'Abbrechen' }, { label: 'Vektorisieren', primary: true, onclick: () => {
-        SD.toast('Vektorisiere …');
-        setTimeout(() => {
+        SD.toast('Vektorisiere … 0 %');
+        setTimeout(async () => {
           try {
             const op = options(), d = getPx(im, side()); op.speckle = Math.max(0, Math.round(op.speckle * (d.W * d.H) / (1000 * 1000 * 0.75)));
-            const r = Tr.process(d.px, d.W, d.H, op);
+            let r = await Tr.processAsync(d.px, d.W, d.H, op, p => SD.toast('Vektorisiere … ' + Math.round(p * 100) + ' %'));
+            const BUDGET = 50000, nn = Tr.countNodes(r);
+            if (nn > BUDGET) {   // zu viele Knoten würden das Programm ausbremsen: gröber vereinfachen und noch einmal rechnen
+              op.epsMul = Math.min(6, Math.pow(nn / BUDGET, 1.15)); op.simple = true;
+              r = await Tr.processAsync(d.px, d.W, d.H, op, p => SD.toast('Vereinfache (' + nn + ' Knoten waren zu viele) … ' + Math.round(p * 100) + ' %'));
+            }
             if (!r.layers.length) { SD.toast('Es wurde nichts erkannt.'); return; }
             const objs = Tr.toObjects(r, o), D = SD.cur(), pg = SD.page();
             const f = M.findObj(pg, o.id), idx = f ? f.i : -1, list = f ? f.list : SD.layer().objs;

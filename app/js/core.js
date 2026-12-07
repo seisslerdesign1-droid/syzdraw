@@ -200,8 +200,13 @@ window.SD = window.SD || {};
   };
   M.localD = function (o) {
     if (o.type === 'path') {
+      /* Zwischenspeicher: der Pfad-String wird nur neu gebaut, wenn sich ein Knoten geändert hat (wichtig bei Vektorisierungen mit 100.000+ Knoten) */
+      const sg = ns => { let a = ns.length * 7.31; for (let i = 0; i < ns.length; i++) { const n = ns[i]; a += n.x * 1.0001 + n.y * 1.0003 + (n.o ? n.o[0] * 1.1 + n.o[1] * 1.3 : 0) + (n.i ? n.i[0] * 1.7 + n.i[1] * 1.9 : 0); } return a; };
+      let sig = sg(o.nodes) + (o.closed ? 0.5 : 0); const subs = o.subs || []; for (let k = 0; k < subs.length; k++) sig += sg(subs[k].nodes) * (k + 2) + (subs[k].closed ? 0.25 : 0);
+      if (o._dc && o._dc.sig === sig && o._dc.nn === o.nodes.length && o._dc.ns === subs.length) return o._dc.d;
       let d = M.nodesToD(o.nodes, o.closed);
-      (o.subs || []).forEach(s => { d += M.nodesToD(s.nodes, s.closed); });
+      subs.forEach(s => { d += M.nodesToD(s.nodes, s.closed); });
+      Object.defineProperty(o, '_dc', { value: { sig, d, nn: o.nodes.length, ns: subs.length }, writable: true, enumerable: false, configurable: true });
       return d;
     }
     return M.nodesToD(M.nodesOf(o), M.isClosed(o));
