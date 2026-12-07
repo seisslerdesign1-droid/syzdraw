@@ -226,7 +226,7 @@
         btn(S.rrLink !== false ? 'lock' : 'unlock', 'Alle Ecken gleich ändern', () => { S.rrLink = S.rrLink === false; lastSig = ''; buildProp(); }, () => S.rrLink !== false));
       add(sep());
     }
-    if (sels.length === 1 && o.type === 'image') add(tbtn('Bitmap nachzeichnen…', 'Bitmap in Vektoren umwandeln', () => SD.run('bmp.trace')), sep());
+    if (sels.length === 1 && o.type === 'image') add(tbtn('Anpassen…', 'Helligkeit, Sättigung usw. anpassen', () => SD.run('bmp.adjust')), tbtn('Bitmap nachzeichnen…', 'Bitmap in Vektoren umwandeln', () => SD.run('bmp.trace')), sep());
     if (sels.length === 1 && o.type === 'shape' && o.shape === 'polygon') add(num('Seiten', () => o.sides, v => { o.sides = U.clamp(Math.round(v), 3, 100); SD.commit('Polygon'); }, { label: 'Seiten:', d: 0, w: 44 }), sep());
     if (sels.length === 1 && o.type === 'shape' && o.shape === 'star') add(num('Zacken', () => o.sides, v => { o.sides = U.clamp(Math.round(v), 3, 100); SD.commit('Stern'); }, { label: 'Zacken:', d: 0, w: 44 }), num('Schärfe', () => o.sharp, v => { o.sharp = U.clamp(v, 1, 99); SD.commit('Stern'); }, { label: 'Schärfe:', d: 0, w: 44 }), sep());
     add(colorBtn('Füllfarbe', () => (o.fill ? o.fill.col : null), c => SD.setFillColor(c), true));

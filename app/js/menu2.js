@@ -67,6 +67,7 @@
       ['Kontur…', 'fx.contour', 'Strg+F9', dis(() => !sels().some(o => o.type === 'shape' || o.type === 'path' || o.type === 'text'))]]],
     ['Bitmaps', [
       ['In Bitmap konvertieren…', 'bmp.convert', '', dis(N0)], '-',
+      ['Bitmap anpassen…', 'bmp.adjust', '', dis(noImg)], '-',
       { sub: 'Modus', items: [['Schwarzweiß (1 Bit)', 'bmp.bw', '', dis(noImg)], ['Graustufen (8 Bit)', 'bmp.gray', '', dis(noImg)]] }, '-',
       ['Bitmap nachzeichnen…', 'bmp.trace', '', dis(noImg)], ['Blitzvektorisierung', 'bmp.vector', '', dis(noImg)]]],
     ['Text', [
