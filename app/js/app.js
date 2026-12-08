@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Anwendungszustand, Dokumente, Auswahl, Verlauf, Aktionen */
+/* SyZDraw – Anwendungszustand, Dokumente, Auswahl, Verlauf, Aktionen */
 (function (SD) {
   const U = SD.U, M = SD.M, R = SD.R;
 

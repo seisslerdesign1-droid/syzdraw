@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Kern: Hilfsfunktionen, Farben, Dokumentmodell, Geometrie, Verlauf */
+/* SyZDraw – Kern: Hilfsfunktionen, Farben, Dokumentmodell, Geometrie, Verlauf */
 window.SD = window.SD || {};
 (function (SD) {
   const U = SD.U = {};

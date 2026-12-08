@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Rechtsklick-Ziehen: verschieben / kopieren / in Form einfügen (PowerClip) */
+/* SyZDraw – Rechtsklick-Ziehen: verschieben / kopieren / in Form einfügen (PowerClip) */
 (function (SD) {
   const U = SD.U, M = SD.M, S = SD.S, A = SD.A;
   let rd = null, pend = null;

@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Hilfslinien: aus den Linealen ziehen, verschieben, zurück ins Lineal ziehen zum Löschen */
+/* SyZDraw – Hilfslinien: aus den Linealen ziehen, verschieben, zurück ins Lineal ziehen zum Löschen */
 (function (SD) {
   const U = SD.U, R = SD.R, S = SD.S;
   S.showGuides = true; S.snap.guides = true;

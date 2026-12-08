@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – CorelDRAW-Import (.cdr ab CorelDRAW 2019/2020 und neuer, "ZCF"-Container).
+/* SyZDraw – CorelDRAW-Import (.cdr ab CorelDRAW 2019/2020 und neuer, "ZCF"-Container).
    Liest Seiten, Ebenen, Gruppen, Rechtecke, Ellipsen, Kurven/Polygone, Bilder, Text und eingebettete Schriften.
    Einheiten in der Datei: 1/10000 mm, Ursprung = Seitenmitte, y nach oben. */
 (function (SD) {

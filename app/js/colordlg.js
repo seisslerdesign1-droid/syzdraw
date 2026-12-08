@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Farbauswahl "Gleichmäßige Füllung" nach CorelDRAW-Vorbild */
+/* SyZDraw – Farbauswahl "Gleichmäßige Füllung" nach CorelDRAW-Vorbild */
 (function (SD) {
   const U = SD.U, S = SD.S, h = U.h, ic = SD.icon;
   const cl = (v, a, b) => Math.min(b, Math.max(a, v));

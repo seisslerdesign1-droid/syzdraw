@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Oberfläche: Menüs, Symbolleiste, Werkzeugkasten, Palette, Seitenleiste, Statuszeile, Tastenkürzel, Dialoge */
+/* SyZDraw – Oberfläche: Menüs, Symbolleiste, Werkzeugkasten, Palette, Seitenleiste, Statuszeile, Tastenkürzel, Dialoge */
 (function (SD) {
   const U = SD.U, M = SD.M, R = SD.R, S = SD.S, T = SD.T, h = U.h, $ = U.$, ic = SD.icon;
   const A = SD.A = {};
@@ -63,7 +63,7 @@
       { sub: 'Einheiten', items: [['Millimeter', 'unit.mm', '', chk(() => SD.cur().units === 'mm')], ['Zentimeter', 'unit.cm', '', chk(() => SD.cur().units === 'cm')], ['Zoll', 'unit.in', '', chk(() => SD.cur().units === 'in')], ['Pixel', 'unit.px', '', chk(() => SD.cur().units === 'px')], ['Punkt', 'unit.pt', '', chk(() => SD.cur().units === 'pt')]] }]],
     ['Fenster', [
       ['Ausrichten und verteilen', 'win.align', 'Strg+Umschalt+A'], ['Objekte', 'win.objects'], ['Transformation', 'win.transform', 'Alt+F9'], ['Formen', 'win.shapes'], ['Eigenschaften', 'win.props', 'Alt+Enter'], '-', ['Docker schließen', 'win.close']]],
-    ['Hilfe', [['Tastenkürzel…', 'help.keys'], ['Über SyzDraw', 'help.about']]]
+    ['Hilfe', [['Tastenkürzel…', 'help.keys'], ['Über SyZDraw', 'help.about']]]
   ];
 
   let openMenu = null;
@@ -588,7 +588,7 @@
     const nud = h('input', { type: 'number', value: R.toU(S.nudge), step: 0.1 }), grid = h('input', { type: 'number', value: R.toU(S.grid.size), step: 1 }), dx = h('input', { type: 'number', value: R.toU(S.dupOff[0]) }), dy = h('input', { type: 'number', value: R.toU(S.dupOff[1]) });
     SD.dialog({ title: 'Optionen (Einheit: ' + R.UNITS[R.unit()].l + ')', width: 360, body: [row('Schrittweite (Pfeiltasten)', nud), row('Rasterabstand', grid), row('Duplizieren: Versatz X', dx), row('Duplizieren: Versatz Y', dy)], buttons: [{ label: 'Abbrechen' }, { label: 'OK', primary: true, onclick: () => { S.nudge = R.fromU(+nud.value) || 0.1; S.grid.size = Math.max(0.5, R.fromU(+grid.value) || 10); S.dupOff = [R.fromU(+dx.value), R.fromU(+dy.value)]; SD.refresh(); } }] });
   };
-  A['help.about'] = () => SD.dialog({ title: 'Über SyzDraw', width: 380, body: [h('div', { class: 'about' }, h('img', { src: 'assets/icon-128.png', width: 96 }), h('h2', {}, 'SyzDraw'), h('p', {}, 'Eigenes Vektor-Grafikprogramm. Dateiformat: .sdr'), h('p', { class: 'note' }, 'Version 0.1 – erste Testversion'))], buttons: [{ label: 'OK', primary: true }] });
+  A['help.about'] = () => SD.dialog({ title: 'Über SyZDraw', width: 380, body: [h('div', { class: 'about' }, h('img', { src: 'assets/icon-128.png', width: 96 }), h('h2', {}, 'SyZDraw'), h('p', {}, 'Eigenes Vektor-Grafikprogramm. Dateiformat: .sdr'), h('p', { class: 'note' }, 'Version 0.1 – erste Testversion'))], buttons: [{ label: 'OK', primary: true }] });
   A['help.keys'] = () => {
     const rows = [['Strg+N / O / S', 'Neu / Öffnen / Speichern'], ['Strg+E / I / P', 'Exportieren / Importieren / Drucken'], ['Strg+Z / Strg+Umschalt+Z', 'Rückgängig / Wiederholen'], ['Strg+C / X / V / D', 'Kopieren / Ausschneiden / Einfügen / Duplizieren'],
       ['Strg+G / U', 'Gruppieren / Gruppierung aufheben'], ['Strg+L / K / Q', 'Kombinieren / Auflösen / In Kurven'], ['Strg+Umschalt+A', 'Ausrichten und verteilen'], ['Alt+F7 bis F10', 'Transformation (Position, Drehen, Skalieren, Größe)'],

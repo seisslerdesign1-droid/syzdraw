@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Vektor-PDF-Export: Formen, Kurven und Text als echte Vektoren, Sonderfälle (Verläufe, Schatten, Transparenzverläufe, Bilder) als hochauflösende Bilder */
+/* SyZDraw – Vektor-PDF-Export: Formen, Kurven und Text als echte Vektoren, Sonderfälle (Verläufe, Schatten, Transparenzverläufe, Bilder) als hochauflösende Bilder */
 (function (SD) {
   const U = SD.U, M = SD.M, R = SD.R, IO = SD.IO;
   const K = 72 / 25.4;

@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Werkzeuge (Teil 2): Knoten, Text, Tabelle, Bemaßung, Eingabe */
+/* SyZDraw – Werkzeuge (Teil 2): Knoten, Text, Tabelle, Bemaßung, Eingabe */
 (function (SD) {
   const U = SD.U, M = SD.M, R = SD.R, S = SD.S, T = SD.T;
   const px = n => n / SD.cur().view.z;

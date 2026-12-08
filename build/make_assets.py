@@ -36,7 +36,7 @@ for r, a in ((150, 28), (110, 36), (70, 46)):
 ic = src.resize((96, 96), Image.LANCZOS)
 side.paste(ic, ((W - 96) // 2, 34), ic)
 f1, f2 = font(26), font(12)
-for txt, f, y in (('SyzDraw', f1, 146), ('Vektorgrafik', f2, 184)):
+for txt, f, y in (('SyZDraw', f1, 146), ('Vektorgrafik', f2, 184)):
     w = d.textlength(txt, font=f)
     d.text(((W - w) / 2, y), txt, font=f, fill=(255, 255, 255))
 side.save(os.path.join(out, 'installerSidebar.bmp'))

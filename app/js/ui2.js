@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Eigenschaftsleiste, Docker, Farbdialog */
+/* SyZDraw – Eigenschaftsleiste, Docker, Farbdialog */
 (function (SD) {
   const U = SD.U, M = SD.M, R = SD.R, S = SD.S, T = SD.T, h = U.h, $ = U.$, ic = SD.icon, row = SD.row;
   S.lock = true;

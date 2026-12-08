@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Menüs nach CorelDRAW-Vorbild (ohne Hilfe) und deren Funktionen */
+/* SyZDraw – Menüs nach CorelDRAW-Vorbild (ohne Hilfe) und deren Funktionen */
 (function (SD) {
   const U = SD.U, M = SD.M, R = SD.R, S = SD.S, T = SD.T, h = U.h, A = SD.A, row = SD.row, B = SD.B;
   const chk = f => ({ check: f }), dis = f => ({ dis: f }), both = (a, b) => Object.assign({}, a, b);

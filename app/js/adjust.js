@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Bitmap anpassen: Helligkeit, Kontrast, Sättigung usw. mit Live-Vorschau */
+/* SyZDraw – Bitmap anpassen: Helligkeit, Kontrast, Sättigung usw. mit Live-Vorschau */
 (function (SD) {
   const U = SD.U, h = U.h, A = SD.A;
   const DEF = { bri: 0, con: 0, sat: 0, vib: 0, warm: 0, tint: 0, hi: 0, sh: 0, sharp: 0, vig: 0 };

@@ -1,4 +1,4 @@
-/* SyzDraw – Umrissstift-Dialog (Farbe, Breite, Stil, Gehrungswinkel, Ecken, Linienenden) wie in CorelDRAW */
+/* SyZDraw – Umrissstift-Dialog (Farbe, Breite, Stil, Gehrungswinkel, Ecken, Linienenden) wie in CorelDRAW */
 (function () {
   const SD = window.SD, U = SD.U, R = SD.R, S = SD.S, h = U.h;
 

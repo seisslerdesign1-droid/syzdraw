@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Dateien: .sdr, Export, Import, Drucken */
+/* SyZDraw – Dateien: .sdr, Export, Import, Drucken */
 (function (SD) {
   const U = SD.U, M = SD.M, R = SD.R, S = SD.S;
   const IO = SD.IO = {};
@@ -19,7 +19,7 @@
   };
   IO.unpack = async function (buf) {
     const u = new Uint8Array(buf), head = new TextDecoder().decode(u.slice(0, MAGIC.length));
-    if (head !== MAGIC) throw new Error('Das ist keine gültige SyzDraw-Datei (.sdr).');
+    if (head !== MAGIC) throw new Error('Das ist keine gültige SyZDraw-Datei (.sdr).');
     const flag = u[MAGIC.length], data = u.slice(MAGIC.length + 1);
     let json;
     if (flag === 1) {
@@ -67,8 +67,8 @@
     const blob = new Blob([data], { type: 'application/x-syzdraw' });
     const fname = (D.file || D.doc.name).replace(/\.sdr(\.txt)?$/i, '') + '.sdr';
     let r;
-    if (D.handle && !asNew) { try { const w = await D.handle.createWritable(); await w.write(blob); await w.close(); r = { ok: true, handle: D.handle, name: D.handle.name }; } catch (e) { r = await IO.saveBlob(fname, blob, { desc: 'SyzDraw-Datei' }); } }
-    else r = await IO.saveBlob(fname, blob, { desc: 'SyzDraw-Datei' });
+    if (D.handle && !asNew) { try { const w = await D.handle.createWritable(); await w.write(blob); await w.close(); r = { ok: true, handle: D.handle, name: D.handle.name }; } catch (e) { r = await IO.saveBlob(fname, blob, { desc: 'SyZDraw-Datei' }); } }
+    else r = await IO.saveBlob(fname, blob, { desc: 'SyZDraw-Datei' });
     if (r.ok) {
       D.dirty = false; D.savedSnap = D.snap; if (r.name) { D.file = r.name; D.doc.name = r.name.replace(/\.sdr$/i, ''); } if (r.handle) D.handle = r.handle;
       SD.emit('docs'); SD.toast('Gespeichert');

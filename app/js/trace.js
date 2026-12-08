@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Bitmap vektorisieren (Vektorisierung): Farbreduktion, Flächen, Konturverfolgung, Bézier-Anpassung */
+/* SyZDraw – Bitmap vektorisieren (Vektorisierung): Farbreduktion, Flächen, Konturverfolgung, Bézier-Anpassung */
 (function (SD) {
   const U = SD.U, M = SD.M, h = U.h;
   const Tr = SD.Trace = {};
@@ -406,7 +406,7 @@
     for (const l of res.layers) { let d = ''; for (const nodes of l.subs) d += M.nodesToD(nodes, true); s += `<path d="${d}" fill="rgb(${l.col.join(',')})" fill-rule="evenodd"/>`; }
     return s + '</svg>';
   };
-  /* Ergebnis -> SyzDraw-Objekte (Gruppe) an der Stelle des Bildes o */
+  /* Ergebnis -> SyZDraw-Objekte (Gruppe) an der Stelle des Bildes o */
   Tr.toObjects = function (res, o) {
     const x0 = o.cx - o.w / 2, y0 = o.cy - o.h / 2, kx = o.w / res.W, ky = o.h / res.H, out = [];
     for (const l of res.layers) {

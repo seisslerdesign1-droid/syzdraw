@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Formoperationen (Vereinen, Abziehen, Schnittmenge, Radierer, Beschneiden)
+/* SyZDraw – Formoperationen (Vereinen, Abziehen, Schnittmenge, Radierer, Beschneiden)
    Verfahren: Formen werden fein gerastert, verknüpft und die Umrisse wieder als Vektorpfade nachgezeichnet. */
 (function (SD) {
   const U = SD.U, M = SD.M;

@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Werkzeuge (Teil 1): Auswahl, Transformation, Zoom, Formen, Kurven, Pinsel, Beschneiden, Radierer, Effekte */
+/* SyZDraw – Werkzeuge (Teil 1): Auswahl, Transformation, Zoom, Formen, Kurven, Pinsel, Beschneiden, Radierer, Effekte */
 (function (SD) {
   const U = SD.U, M = SD.M, R = SD.R, S = SD.S;
   const T = SD.T = {};

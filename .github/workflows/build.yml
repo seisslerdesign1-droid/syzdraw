@@ -20,8 +20,8 @@ jobs:
       - run: npx electron-builder --win --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: SyzDraw-Windows-Installer
-          path: dist/SyzDraw-Setup-*.exe
+          name: SyZDraw-Windows-Installer
+          path: dist/SyZDraw-Setup-*.exe
   linux:
     runs-on: ubuntu-latest
     steps:
@@ -36,7 +36,7 @@ jobs:
       - run: npx electron-builder --linux --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: SyzDraw-Linux
+          name: SyZDraw-Linux
           path: |
             dist/*.AppImage
             dist/*.deb
@@ -51,4 +51,4 @@ jobs:
         run: |
           ls -la out
           gh release delete neueste --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          gh release create neueste out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SyzDraw - neuester Stand" --notes "Windows-Installer (.exe) und Linux (.AppImage / .deb). Wird nach jeder Änderung automatisch ersetzt."
+          gh release create neueste out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SyZDraw - neuester Stand" --notes "Windows-Installer (.exe) und Linux (.AppImage / .deb). Wird nach jeder Änderung automatisch ersetzt."

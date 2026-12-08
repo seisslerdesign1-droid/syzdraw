@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – interaktive Effekt-Werkzeuge: Farbverlauf-/Transparenzregler, Kanten-Schatten, Kontur */
+/* SyZDraw – interaktive Effekt-Werkzeuge: Farbverlauf-/Transparenzregler, Kanten-Schatten, Kontur */
 (function (SD) {
   const U = SD.U, M = SD.M, R = SD.R, S = SD.S, T = SD.T;
   const px = n => n / SD.cur().view.z;

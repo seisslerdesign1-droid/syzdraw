@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – eigene Symbole (20x20, Linienstil). Werden später durch endgültige Icons ersetzt. */
+/* SyZDraw – eigene Symbole (20x20, Linienstil). Werden später durch endgültige Icons ersetzt. */
 (function (SD) {
   const P = {
     minus: '<path d="M4 10h12"/>',

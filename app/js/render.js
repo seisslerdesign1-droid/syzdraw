@@ -1,5 +1,5 @@
 'use strict';
-/* SyzDraw – Darstellung: SVG-Ausgabe der Objekte, Overlay, Lineale, Raster */
+/* SyZDraw – Darstellung: SVG-Ausgabe der Objekte, Overlay, Lineale, Raster */
 (function (SD) {
   const U = SD.U, M = SD.M;
   const NS = 'http://www.w3.org/2000/svg';
