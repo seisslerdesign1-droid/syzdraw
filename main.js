@@ -25,6 +25,23 @@ if (process.platform === 'linux') {
 
 const EXT = /\.(sdr|cdr|svg|png|jpe?g|webp|gif|pdf|ai)$/i;
 
+/* Notlösung: Stürzt Electron auf diesem System ab (selbst bei einer leeren Seite), öffnen wir SyzDraw im installierten Chrome-Browser als eigenes App-Fenster */
+function launchInBrowser() {
+  try {
+    const idx = path.join(__dirname, 'app', 'index.html').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
+    if (!fs.existsSync(idx)) { log('Browser-Notlösung: Datei fehlt', idx); return false; }
+    const names = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser', 'brave-browser', 'brave', 'microsoft-edge', 'microsoft-edge-stable', 'opera', 'vivaldi'];
+    const dirs = (process.env.PATH || '').split(':').concat(['/usr/bin', '/usr/local/bin', '/opt/google/chrome', '/snap/bin']);
+    let bin = null;
+    for (const n of names) { for (const d of dirs) { const f = path.join(d, n); try { fs.accessSync(f, fs.constants.X_OK); bin = f; break; } catch (e) { } } if (bin) break; }
+    if (!bin) { log('Browser-Notlösung: kein Chrome/Chromium gefunden'); return false; }
+    const args = ['--app=' + pathToFileURL(idx).href, '--user-data-dir=' + path.join(os.homedir(), '.config', 'SyzDraw-Browser'), '--no-first-run', '--no-default-browser-check', '--start-maximized'];
+    log('Browser-Notlösung:', bin, args.join(' '));
+    require('child_process').spawn(bin, args, { detached: true, stdio: 'ignore' }).unref();
+    return true;
+  } catch (e) { log('Browser-Notlösung fehlgeschlagen', String(e && e.stack || e)); return false; }
+}
+
 /* Diagnose: lädt die App Stück für Stück in kleinen Testfenstern und merkt sich, bei welchem Teil der Renderer abstürzt */
 let diagDone = false;
 async function diagnose() {
@@ -93,6 +110,7 @@ else {
     fileArgs(process.argv).forEach(p => pending.push(p));
     win.webContents.on('console-message', (e, level, msg, line, src) => { if (level >= 2) { console.error('[Fehler]', msg, src + ':' + line); log('Konsole-Fehler', msg, src + ':' + line); } });
     win.webContents.on('render-process-gone', (e, d) => { console.error('[Renderer beendet]', d && d.reason); log('Renderer beendet', d && d.reason, d && d.exitCode);
+      if (process.platform === 'linux' && d && d.reason !== 'clean-exit' && d.reason !== 'killed' && launchInBrowser()) { forceClose = true; setTimeout(() => app.exit(0), 300); return; }
       if (process.platform === 'linux' && d && d.reason !== 'clean-exit' && d.reason !== 'killed' && TRY < 3) {   // automatisch mit vorsichtigeren Einstellungen neu starten
         const args = process.argv.slice(1).filter(x => !x.startsWith('--syz-try=')).concat('--syz-try=' + (TRY + 1));
         log('Neustart mit Versuch', TRY + 1); forceClose = true; app.relaunch({ execPath: process.env.APPIMAGE || process.execPath, args }); app.exit(0);

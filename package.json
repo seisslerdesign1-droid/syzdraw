@@ -94,6 +94,9 @@
     "deb": {
       "artifactName": "syzdraw_${version}_amd64.${ext}",
       "packageName": "syzdraw"
-    }
+    },
+    "asarUnpack": [
+      "app/**/*"
+    ]
   }
 }
