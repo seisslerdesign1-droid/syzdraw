@@ -89,14 +89,17 @@
       ],
       "executableArgs": [
         "--no-sandbox"
-      ]
+      ],
+      "executableName": "syzdraw"
     },
     "appImage": {
       "artifactName": "SyZDraw-${version}-x86_64.${ext}"
     },
     "deb": {
       "artifactName": "syzdraw_${version}_amd64.${ext}",
-      "packageName": "syzdraw"
+      "packageName": "syzdraw",
+      "afterInstall": "build/deb-afterinstall.sh",
+      "afterRemove": "build/deb-afterremove.sh"
     }
   }
 }
