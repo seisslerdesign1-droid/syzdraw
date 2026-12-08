@@ -86,6 +86,9 @@
       "description": "SyZDraw – Vektorgrafik-Programm im Stil von CorelDRAW (.sdr, .cdr, SVG, PDF).",
       "mimeTypes": [
         "application/x-syzdraw"
+      ],
+      "executableArgs": [
+        "--no-sandbox"
       ]
     },
     "appImage": {
