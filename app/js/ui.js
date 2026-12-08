@@ -221,15 +221,15 @@
     bar.append(h('button', { class: 'plus', title: 'Neues Dokument', onclick: () => run('file.new'), html: '+' }));
   }
   /* Ungespeichert: Abbrechen / Schließen ohne Speichern / Speichern unter… */
-  SD.askUnsaved = function (i, onDone, title) {
+  SD.askUnsaved = function (i, onDone) {
     const D = S.docs[i];
     SD.dialog({
-      title: title || 'Dokument schließen',
-      body: h('p', {}, `„${D.file || D.doc.name}" hat ungespeicherte Änderungen. Was soll passieren?`),
+      title: 'SyZDraw', width: 380,
+      body: h('p', { style: 'margin:14px 6px' }, `Änderungen in ${(D.file || D.doc.name || 'Unbenannt').replace(/\.(sdr|txt)$/i, '')} speichern?`),
       buttons: [
-        { label: 'Abbrechen' },
-        { label: 'Schließen ohne Speichern', onclick: () => { onDone(); } },
-        { label: 'Speichern unter…', primary: true, onclick: () => { (async () => { const k = S.docs.indexOf(D); if (k < 0) return; SD.setActive(k); try { await SD.IO.save(true); } catch (e) { console.error(e); } if (!D.dirty) onDone(); })(); } }
+        { label: 'Ja', primary: true, onclick: () => { (async () => { const k = S.docs.indexOf(D); if (k < 0) return; SD.setActive(k); try { await SD.IO.save(false); } catch (e) { console.error(e); } if (!D.dirty) onDone(); })(); } },
+        { label: 'Nein', onclick: () => { onDone(); } },
+        { label: 'Abbrechen' }
       ]
     });
   };
